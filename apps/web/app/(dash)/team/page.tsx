@@ -1,0 +1,135 @@
+import { ActionForm } from "@/components/action-form";
+import { PageHead, Pill } from "@/components/ui";
+import { requireManager } from "@/lib/auth";
+
+import { addRep, saveDistributor, saveSettings, updateRep } from "../actions";
+
+type Dist = { id: string; name: string; city: string | null; phone: string | null; gstin: string | null };
+
+function DistSelect({ list, value }: { list: Dist[]; value?: string | null }) {
+  return (
+    <select name="distributor_id" defaultValue={value ?? ""} className="input">
+      <option value="">No distributor</option>
+      {list.map((d) => (
+        <option key={d.id} value={d.id}>{d.name}</option>
+      ))}
+    </select>
+  );
+}
+
+export default async function Team() {
+  const { db } = await requireManager();
+  const [reps, dists, settings] = await Promise.all([
+    db.from("profiles").select("id, name, phone, role, distributor_id, active").order("active", { ascending: false }).order("name"),
+    db.from("distributors").select("*").order("name"),
+    db.from("settings").select("*").maybeSingle(),
+  ]);
+  const distList = (dists.data ?? []) as Dist[];
+
+  return (
+    <>
+      <PageHead title="Team" sub="Reps sign in to the app with their mobile number and a 6-digit PIN you set here." />
+
+      <section className="card mb-4">
+        <h2 className="mb-3 font-extrabold">Add a rep</h2>
+        <ActionForm action={addRep} className="flex flex-wrap items-end gap-3">
+          <label className="min-w-48 flex-1 text-sm">
+            <span className="label">Name</span>
+            <input name="name" required className="input" />
+          </label>
+          <label className="text-sm">
+            <span className="label">Mobile</span>
+            <input name="phone" required inputMode="numeric" maxLength={10} pattern="[6-9][0-9]{9}" className="input w-36" />
+          </label>
+          <label className="text-sm">
+            <span className="label">PIN (6 digits)</span>
+            <input name="pin" required inputMode="numeric" maxLength={6} pattern="[0-9]{6}" className="input w-28" />
+          </label>
+          <label className="text-sm">
+            <span className="label">Distributor</span>
+            <DistSelect list={distList} />
+          </label>
+          <button className="btn btn-primary">Add rep</button>
+        </ActionForm>
+      </section>
+
+      <section className="card mb-4 overflow-x-auto">
+        <h2 className="mb-2 font-extrabold">People</h2>
+        <div className="min-w-[820px] divide-y divide-line">
+          {(reps.data ?? []).map((r) => (
+            <ActionForm key={r.id} action={updateRep} className="flex flex-wrap items-end gap-3 py-3">
+              <input type="hidden" name="id" value={r.id} />
+              <label className="min-w-44 flex-1 text-sm">
+                <span className="label">
+                  Name <Pill kind={r.role === "rep" ? "muted" : "ok"}>{r.role}</Pill>
+                </span>
+                <input name="name" defaultValue={r.name} className="input" />
+              </label>
+              <div className="w-28 text-sm">
+                <span className="label">Mobile</span>
+                <div className="flex min-h-10 items-center">{r.phone ?? "—"}</div>
+              </div>
+              <label className="text-sm">
+                <span className="label">Distributor</span>
+                <DistSelect list={distList} value={r.distributor_id} />
+              </label>
+              <label className="text-sm">
+                <span className="label">New PIN</span>
+                <input name="pin" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" placeholder="unchanged" className="input w-28" />
+              </label>
+              <label className="flex min-h-10 items-center gap-2 text-sm font-bold">
+                <input type="checkbox" name="active" defaultChecked={r.active} className="h-5 w-5 accent-ok" />
+                Can sign in
+              </label>
+              <button className="btn">Save</button>
+            </ActionForm>
+          ))}
+        </div>
+      </section>
+
+      <section className="card mb-4">
+        <h2 className="mb-2 font-extrabold">Distributors</h2>
+        <div className="divide-y divide-line">
+          {[...distList, null].map((d) => (
+            <ActionForm key={d?.id ?? "new"} action={saveDistributor} className="flex flex-wrap items-end gap-3 py-3">
+              {d ? <input type="hidden" name="id" value={d.id} /> : null}
+              <label className="min-w-48 flex-1 text-sm">
+                <span className="label">{d ? "Name" : "New distributor"}</span>
+                <input name="name" defaultValue={d?.name} required className="input" />
+              </label>
+              <label className="text-sm">
+                <span className="label">Area</span>
+                <input name="city" defaultValue={d?.city ?? ""} className="input w-36" />
+              </label>
+              <label className="text-sm">
+                <span className="label">Phone</span>
+                <input name="phone" defaultValue={d?.phone ?? ""} className="input w-36" />
+              </label>
+              <label className="text-sm">
+                <span className="label">GSTIN</span>
+                <input name="gstin" defaultValue={d?.gstin ?? ""} maxLength={15} className="input w-44 uppercase" />
+              </label>
+              <button className={d ? "btn" : "btn btn-primary"}>{d ? "Save" : "Add"}</button>
+            </ActionForm>
+          ))}
+        </div>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-2 font-extrabold">Tracking settings</h2>
+        <ActionForm action={saveSettings} className="flex flex-wrap items-end gap-3">
+          <label className="text-sm">
+            <span className="label">Check-in geofence (metres)</span>
+            <input name="geofence_m" defaultValue={settings.data?.geofence_m ?? 100} inputMode="numeric" className="input w-28 text-right" />
+          </label>
+          <label className="text-sm">
+            <span className="label">GPS point every (seconds)</span>
+            <input name="ping_interval_s" defaultValue={settings.data?.ping_interval_s ?? 120} inputMode="numeric" className="input w-28 text-right" />
+          </label>
+          <button className="btn btn-primary">Save</button>
+          <span className="basis-full text-xs text-muted">Shorter GPS intervals give smoother routes but use more battery. 120 seconds is a good balance.</span>
+        </ActionForm>
+      </section>
+    </>
+  );
+}

@@ -1,0 +1,70 @@
+{
+  "expo": {
+    "name": "Only Truth Field",
+    "slug": "otns-field",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "otnsfield",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.nxtdoor.otnsfield",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.nxtdoor.otnsfield",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#C8295F",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "CAMERA"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "Only Truth Field records your route only between Start day and End day.",
+          "locationWhenInUsePermission": "Only Truth Field uses your location to mark attendance and check in at outlets."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Only Truth Field uses the camera for shelf and storefront photos.",
+          "photosPermission": false
+        }
+      ],
+      "expo-task-manager",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#C8295F",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "eas": {}
+    }
+  }
+}

@@ -1,0 +1,29 @@
+# Notes for Claude Code
+
+The owner (Abhi) is not a developer and extends this with Claude Code. Explain changes in plain language, keep changes small, and always tell him which setup step (SQL to run, app rebuild, Vercel redeploy) a change needs.
+
+## Project
+
+Monorepo, no shared package: `apps/mobile` (Expo SDK 58 rep app), `apps/web` (Next.js 16 manager dashboard), `supabase/` (Postgres schema). Read `README.md` for features and `SETUP.md` for deployment.
+
+## Rules
+
+- **Expo and Next.js here are newer than your training data.** Before touching Expo APIs read `apps/mobile/AGENTS.md`; before touching Next.js read `apps/web/AGENTS.md` and the docs in `apps/web/node_modules/next/dist/docs/`. Notably: Next.js middleware is `proxy.ts`; Cache Components is deliberately **off** in `next.config.ts`.
+- Add Expo packages with `npx expo install <pkg>` (if offline errors: `EXPO_OFFLINE=1 npx expo install <pkg>`).
+- **Database:** never edit a migration that has already been run. Add a new file `supabase/migrations/<timestamp>_<name>.sql` and tell Abhi to run it in the Supabase SQL Editor. Every new table needs RLS enabled and policies; reps see only their own data, managers see everything (`public.is_manager()`).
+- Reps log in as `<mobile>@<REP_EMAIL_DOMAIN>` with a 6-digit PIN as password. Logins are created only by the dashboard (`addRep` in `apps/web/app/(dash)/actions.ts`) using the service-role key, which must never reach the mobile app or client components.
+- Times are stored in UTC; the working day is India time (`istDate()` helpers in both apps, `public.ist_date()` in SQL).
+- Supabase returns max 1000 rows per request; use `fetchAll()` in the web app for anything that can grow.
+
+## Mobile app data flow
+
+`src/lib/store.ts` is the heart: actions update local state immediately and push an entry onto `outbox`; `sync()` sends entries in order (ids are generated on the phone so retries are safe), then `pull()` refreshes. Orders go through the `submit_order` database function, which re-prices from the catalog. Background GPS runs in `src/lib/location.ts` (task defined at module top level, imported first in `src/app/_layout.tsx`) and buffers points in AsyncStorage.
+
+## Checks (run before saying something is done)
+
+```bash
+cd apps/mobile && npx tsc --noEmit && npx expo lint
+cd apps/web && npx eslint . && npm run build   # needs NEXT_PUBLIC_SUPABASE_URL/ANON_KEY set, any value works for build
+```
+
+SQL changes: run the tests in `supabase/tests/` against a local Postgres 16 (instructions in its README) and add a check for anything new.

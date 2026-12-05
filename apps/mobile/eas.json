@@ -1,0 +1,33 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://YOUR-PROJECT-ref.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your-anon-public-key",
+        "EXPO_PUBLIC_REP_EMAIL_DOMAIN": "rep.onlytruth.app"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://YOUR-PROJECT-ref.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your-anon-public-key",
+        "EXPO_PUBLIC_REP_EMAIL_DOMAIN": "rep.onlytruth.app"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

@@ -1,0 +1,166 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { requireManager } from "@/lib/auth";
+import { ORDER_STATUSES } from "@/lib/format";
+import { repEmail, supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseServer } from "@/lib/supabase/server";
+
+/*
+ * Everything the dashboard changes goes through these functions. Each one checks the caller is
+ * a manager first; the database's row-level security checks again.
+ * They return { ok } or { error } so forms can show a message.
+ */
+
+export type Result = { ok?: string; error?: string } | null;
+const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const done = (msg: string, ...paths: string[]): Result => {
+  for (const p of paths) revalidatePath(p, "layout");
+  return { ok: msg };
+};
+
+export async function signOut() {
+  const db = await supabaseServer();
+  await db.auth.signOut();
+  redirect("/login");
+}
+
+// ---------- outlets ----------
+export async function decideRetailer(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const id = s(f, "id");
+  const decision = s(f, "decision");
+  if (decision !== "active" && decision !== "rejected") return { error: "Unknown decision" };
+  const { error } = await db.from("retailers").update({ status: decision, reject_reason: decision === "rejected" ? s(f, "reason") || null : null }).eq("id", id);
+  if (error) return { error: error.message };
+  return done(decision === "active" ? "Approved" : "Rejected", "/");
+}
+
+export async function moveOutlet(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const { error } = await db.from("retailers").update({ beat_id: s(f, "beat_id") }).eq("id", s(f, "id"));
+  if (error) return { error: error.message };
+  return done("Moved", "/outlets");
+}
+
+// ---------- orders ----------
+export async function setOrderStatus(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const status = s(f, "status");
+  if (!(ORDER_STATUSES as readonly string[]).includes(status)) return { error: "Unknown status" };
+  const ids = f.getAll("id").map(String).filter(Boolean);
+  if (!ids.length) return { error: "No orders selected" };
+  const { error } = await db.from("orders").update({ status }).in("id", ids);
+  if (error) return { error: error.message };
+  return done(`${ids.length} order${ids.length > 1 ? "s" : ""} updated`, "/orders");
+}
+
+// ---------- beats ----------
+export async function saveBeat(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const id = s(f, "id");
+  const row = {
+    name: s(f, "name"),
+    rep_id: s(f, "rep_id") || null,
+    days: f.getAll("days").map(Number).filter((d) => d >= 0 && d <= 6),
+    active: f.get("active") !== "off",
+  };
+  if (row.name.length < 2) return { error: "Give the beat a name" };
+  const { error } = id ? await db.from("beats").update(row).eq("id", id) : await db.from("beats").insert(row);
+  if (error) return { error: error.message };
+  return done(id ? "Beat saved" : "Beat created", "/beats");
+}
+
+// ---------- catalog ----------
+export async function saveProduct(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const id = s(f, "id");
+  const n = (k: string) => Number(s(f, k));
+  const row = {
+    sku: s(f, "sku").toUpperCase(),
+    name: s(f, "name"),
+    short_name: s(f, "short_name") || s(f, "name").slice(0, 14),
+    category: s(f, "category") || "Makhana",
+    pack_size: s(f, "pack_size"),
+    mrp: n("mrp"),
+    ptr: n("ptr"),
+    gst_rate: n("gst_rate"),
+    case_size: Math.max(1, Math.round(n("case_size"))),
+    color: /^#[0-9a-f]{6}$/i.test(s(f, "color")) ? s(f, "color") : "#c8295f",
+    sort: Math.round(n("sort")) || 0,
+    active: f.get("active") === "on",
+    updated_at: new Date().toISOString(),
+  };
+  if (!row.sku || !row.name || !row.pack_size) return { error: "SKU, name and pack size are required" };
+  if ([row.mrp, row.ptr, row.gst_rate].some((x) => !Number.isFinite(x) || x < 0)) return { error: "Prices must be numbers" };
+  if (row.ptr * (1 + row.gst_rate / 100) > row.mrp) return { error: "PTR plus GST is above MRP" };
+  const { error } = id ? await db.from("products").update(row).eq("id", id) : await db.from("products").insert(row);
+  if (error) return { error: error.code === "23505" ? "That SKU already exists" : error.message };
+  return done(id ? "Saved" : "Product added", "/catalog");
+}
+
+// ---------- team ----------
+const PIN = /^\d{6}$/;
+const PHONE = /^[6-9]\d{9}$/;
+
+export async function addRep(_: Result, f: FormData): Promise<Result> {
+  await requireManager();
+  const name = s(f, "name");
+  const phone = s(f, "phone");
+  const pin = s(f, "pin");
+  const distributor_id = s(f, "distributor_id") || null;
+  if (name.length < 2) return { error: "Enter the rep's name" };
+  if (!PHONE.test(phone)) return { error: "Enter a 10-digit mobile number" };
+  if (!PIN.test(pin)) return { error: "PIN must be 6 digits" };
+  const admin = supabaseAdmin();
+  const { error } = await admin.auth.admin.createUser({
+    email: repEmail(phone),
+    password: pin,
+    email_confirm: true,
+    user_metadata: { name, phone, distributor_id },
+  });
+  if (error) return { error: /already/i.test(error.message) ? "A login with this mobile number already exists" : error.message };
+  return done(`${name} can now sign in with ${phone} and the PIN you set`, "/team");
+}
+
+export async function updateRep(_: Result, f: FormData): Promise<Result> {
+  const { db, me } = await requireManager();
+  const id = s(f, "id");
+  const pin = s(f, "pin");
+  const active = f.get("active") === "on";
+  if (id === me.id && !active) return { error: "You can't switch off your own account" };
+  const { error } = await db.from("profiles").update({ name: s(f, "name"), distributor_id: s(f, "distributor_id") || null, active }).eq("id", id);
+  if (error) return { error: error.message };
+  const admin = supabaseAdmin();
+  const upd: { password?: string; ban_duration?: string } = { ban_duration: active ? "none" : "876000h" };
+  if (pin) {
+    if (!PIN.test(pin)) return { error: "PIN must be 6 digits" };
+    upd.password = pin;
+  }
+  const { error: e2 } = await admin.auth.admin.updateUserById(id, upd);
+  if (e2) return { error: e2.message };
+  return done(pin ? "Saved, new PIN is active" : "Saved", "/team");
+}
+
+export async function saveDistributor(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const id = s(f, "id");
+  const row = { name: s(f, "name"), city: s(f, "city") || null, phone: s(f, "phone") || null, gstin: s(f, "gstin").toUpperCase() || null, active: f.get("active") !== "off" };
+  if (row.name.length < 2) return { error: "Enter the distributor's name" };
+  const { error } = id ? await db.from("distributors").update(row).eq("id", id) : await db.from("distributors").insert(row);
+  if (error) return { error: error.message };
+  return done(id ? "Saved" : "Distributor added", "/team");
+}
+
+export async function saveSettings(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const geofence_m = Math.round(Number(s(f, "geofence_m")));
+  const ping_interval_s = Math.round(Number(s(f, "ping_interval_s")));
+  if (!(geofence_m >= 20 && geofence_m <= 2000)) return { error: "Geofence must be 20–2000 m" };
+  if (!(ping_interval_s >= 30 && ping_interval_s <= 1800)) return { error: "GPS interval must be 30–1800 seconds" };
+  const { error } = await db.from("settings").update({ geofence_m, ping_interval_s, updated_at: new Date().toISOString() }).eq("id", true);
+  if (error) return { error: error.message };
+  return done("Settings saved. Reps pick them up at their next sync.", "/team");
+}

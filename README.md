@@ -1,0 +1,46 @@
+# Only Truth Field
+
+Field-force app for **Only Truth No Secrets** (NXT Door Retail Pvt Ltd): rep attendance and GPS route tracking, outlet onboarding, order punching, and a manager dashboard.
+
+**First time? Follow [SETUP.md](SETUP.md).**
+
+## What's in phase 1
+
+**Rep Android app** (`apps/mobile`, Expo / React Native)
+- Sign in with mobile number + 6-digit PIN
+- Start / end day (attendance) with GPS; route recorded in the background while on duty
+- Today's beat and outlet list; check-in with geofence (default 100 m) and fake-GPS detection
+- Shelf photo, order punch (units or cases, GST totals), or "no order" with a reason
+- Add new outlet with storefront photo and GPS → goes to manager for approval
+- Catalog with retailer margin; order history with status
+- **Works offline**: everything is saved on the phone and sent when signal returns
+
+**Manager dashboard** (`apps/web`, Next.js)
+- Overview: reps on field, visits vs plan, productive calls, order value, live route map, alerts (geofence, fake GPS, not started, approvals)
+- Per-rep day view: route, visit timeline, time spent, photos
+- Approvals for new outlets; outlet list with search and beat moves
+- Orders with filters, bulk status updates, and a CSV download to send to distributors
+- Beats (rep + weekdays), catalog and prices, team (add reps, reset PINs, switch off), distributors, tracking settings
+
+**Phase 2 ideas** (not built yet): distributor login and order console, WhatsApp order confirmations, invoices, Tally/ERP sync, targets and incentives, schemes.
+
+## Layout
+
+```
+apps/mobile/      Rep app (Expo SDK 58, expo-router, TypeScript)
+  src/app/        Screens (each file is a route)
+  src/lib/        store.ts (offline data + sync), location.ts (GPS), supabase.ts, ui.tsx
+apps/web/         Manager dashboard (Next.js 16, Tailwind, Supabase SSR)
+  app/(dash)/     Pages; actions.ts holds every change the dashboard makes
+  lib/            Supabase clients, auth guard, helpers
+supabase/
+  migrations/     Database schema, security rules, functions (run in order)
+  seed.sql        Sample products and distributors
+```
+
+## Checks before committing
+
+```bash
+cd apps/mobile && npx tsc --noEmit && npx expo lint
+cd apps/web && npx eslint . && npm run build
+```
