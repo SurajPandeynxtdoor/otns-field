@@ -1,0 +1,10 @@
+# Netlify settings for the manager dashboard (this folder is the site's base directory).
+# Without this, production builds were published as plain files with no server code,
+# so every page showed Netlify's "Page not found".
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+# Runs the Next.js pages, server actions and proxy.ts on Netlify.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
