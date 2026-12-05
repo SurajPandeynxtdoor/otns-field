@@ -5,7 +5,7 @@ for Supabase's `auth` and `storage` schemas. Never run these on the real Supabas
 
 ```bash
 createdb otns_test
-for f in tests/00_local_stubs.sql migrations/*.sql seed.sql tests/10_security_and_orders.sql tests/20_rep_trails.sql; do
+for f in tests/00_local_stubs.sql migrations/*.sql seed.sql tests/10_security_and_orders.sql tests/20_rep_trails.sql tests/30_function_grants.sql; do
   psql -d otns_test -f "$f"
 done
 ```
