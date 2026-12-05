@@ -1,0 +1,9 @@
+# Netlify build settings for the manager dashboard (Next.js).
+# Without this, builds from GitHub were published as plain static files with no
+# server, so every page showed Netlify's "Page not found".
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
