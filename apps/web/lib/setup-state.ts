@@ -21,8 +21,13 @@ export async function setupState(): Promise<SetupState> {
   else if (secret.includes("sb_publishable_")) missing.push("SUPABASE_SECRET_KEY contains the Publishable key; use the Secret key (sb_secret_…)");
   if (missing.length) return { kind: "missing-env", missing };
   try {
-    const { count, error } = await supabaseAdmin().from("profiles").select("id", { count: "exact", head: true }).in("role", ["manager", "admin"]);
-    if (error) return { kind: unreachable(error.message) ? "unreachable" : "no-database", detail: error.message };
+    // not a "head" request, so Supabase sends back a readable error message if something is wrong
+    const { count, error } = await supabaseAdmin().from("profiles").select("id", { count: "exact" }).in("role", ["manager", "admin"]).limit(1);
+    if (error) {
+      const detail = [error.code, error.message, error.hint].filter(Boolean).join(" · ") || "no details from Supabase";
+      if (error.code === "42501") return { kind: "no-database", detail: `${detail}. The server account lacks table access: run the latest file in supabase/migrations.` };
+      return { kind: unreachable(error.message) ? "unreachable" : "no-database", detail };
+    }
     return count ? { kind: "done" } : { kind: "needs-manager" };
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
