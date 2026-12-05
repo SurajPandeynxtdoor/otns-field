@@ -21,6 +21,7 @@ Field-force app for **Only Truth No Secrets** (NXT Door Retail Pvt Ltd): rep att
 - Approvals for new outlets; outlet list with search and beat moves
 - Orders with filters, bulk status updates, and a CSV download to send to distributors
 - Beats (rep + weekdays), catalog and prices, team (add reps, reset PINs, switch off), distributors, tracking settings
+- Dashboard admins: the manager can add any number of admins with full dashboard access (only the manager can manage admins)
 
 **Phase 2 ideas** (not built yet): distributor login and order console, WhatsApp order confirmations, invoices, Tally/ERP sync, targets and incentives, schemes.
 

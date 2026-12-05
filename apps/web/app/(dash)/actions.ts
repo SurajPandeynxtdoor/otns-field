@@ -128,20 +128,42 @@ export async function addRep(_: Result, f: FormData): Promise<Result> {
 export async function updateRep(_: Result, f: FormData): Promise<Result> {
   const { db, me } = await requireManager();
   const id = s(f, "id");
-  const pin = s(f, "pin");
+  const secret = s(f, "pin");
   const active = f.get("active") === "on";
   if (id === me.id && !active) return { error: "You can't switch off your own account" };
-  const { error } = await db.from("profiles").update({ name: s(f, "name"), distributor_id: s(f, "distributor_id") || null, active }).eq("id", id);
+  const { data: target } = await db.from("profiles").select("role").eq("id", id).maybeSingle();
+  if (!target) return { error: "Person not found" };
+  if (target.role !== "rep" && me.role !== "manager" && id !== me.id) return { error: "Only the manager can change dashboard accounts" };
+  const isRep = target.role === "rep";
+  if (secret && isRep && !PIN.test(secret)) return { error: "PIN must be 6 digits" };
+  if (secret && !isRep && secret.length < 8) return { error: "Password must be at least 8 characters" };
+
+  const { error } = await db.from("profiles").update({ name: s(f, "name"), distributor_id: isRep ? s(f, "distributor_id") || null : null, active }).eq("id", id);
   if (error) return { error: error.message };
   const admin = supabaseAdmin();
   const upd: { password?: string; ban_duration?: string } = { ban_duration: active ? "none" : "876000h" };
-  if (pin) {
-    if (!PIN.test(pin)) return { error: "PIN must be 6 digits" };
-    upd.password = pin;
-  }
+  if (secret) upd.password = secret;
   const { error: e2 } = await admin.auth.admin.updateUserById(id, upd);
   if (e2) return { error: e2.message };
-  return done(pin ? "Saved, new PIN is active" : "Saved", "/team");
+  return done(secret ? `Saved, new ${isRep ? "PIN" : "password"} is active` : "Saved", "/team");
+}
+
+/** The manager adds a dashboard admin: same access as the manager, except managing admins. */
+export async function addAdmin(_: Result, f: FormData): Promise<Result> {
+  const { me } = await requireManager();
+  if (me.role !== "manager") return { error: "Only the manager can add admins" };
+  const name = s(f, "name");
+  const email = s(f, "email").toLowerCase();
+  const password = s(f, "password");
+  if (name.length < 2) return { error: "Enter the admin's name" };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter a valid email" };
+  if (password.length < 8) return { error: "Starting password must be at least 8 characters" };
+  const admin = supabaseAdmin();
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
+  if (error || !data.user) return { error: /already/i.test(error?.message ?? "") ? "A login with this email already exists" : error?.message ?? "Could not create the login" };
+  const { error: e2 } = await admin.from("profiles").update({ role: "admin", name }).eq("id", data.user.id);
+  if (e2) return { error: `Login created but could not make it an admin: ${e2.message}` };
+  return done(`${name} can now sign in to the dashboard with ${email}`, "/team");
 }
 
 export async function saveDistributor(_: Result, f: FormData): Promise<Result> {

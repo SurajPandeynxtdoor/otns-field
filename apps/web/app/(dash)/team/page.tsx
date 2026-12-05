@@ -1,8 +1,9 @@
 import { ActionForm } from "@/components/action-form";
 import { PageHead, Pill } from "@/components/ui";
 import { requireManager } from "@/lib/auth";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
-import { addRep, saveDistributor, saveSettings, updateRep } from "../actions";
+import { addAdmin, addRep, saveDistributor, saveSettings, updateRep } from "../actions";
 
 type Dist = { id: string; name: string; city: string | null; phone: string | null; gstin: string | null };
 
@@ -18,13 +19,21 @@ function DistSelect({ list, value }: { list: Dist[]; value?: string | null }) {
 }
 
 export default async function Team() {
-  const { db } = await requireManager();
+  const { db, me } = await requireManager();
   const [reps, dists, settings] = await Promise.all([
     db.from("profiles").select("id, name, phone, role, distributor_id, active").order("active", { ascending: false }).order("name"),
     db.from("distributors").select("*").order("name"),
     db.from("settings").select("*").maybeSingle(),
   ]);
   const distList = (dists.data ?? []) as Dist[];
+  const people = reps.data ?? [];
+  const repRows = people.filter((p) => p.role === "rep");
+  const staff = people.filter((p) => p.role !== "rep");
+  // emails of dashboard accounts (reps sign in with their mobile number instead)
+  const emails = new Map<string, string>();
+  const { data: users } = await supabaseAdmin().auth.admin.listUsers({ perPage: 1000 });
+  for (const u of users?.users ?? []) if (u.email) emails.set(u.id, u.email);
+  const isManager = me.role === "manager";
 
   return (
     <>
@@ -54,36 +63,103 @@ export default async function Team() {
       </section>
 
       <section className="card mb-4 overflow-x-auto">
-        <h2 className="mb-2 font-extrabold">People</h2>
-        <div className="min-w-[820px] divide-y divide-line">
-          {(reps.data ?? []).map((r) => (
-            <ActionForm key={r.id} action={updateRep} className="flex flex-wrap items-end gap-3 py-3">
-              <input type="hidden" name="id" value={r.id} />
-              <label className="min-w-44 flex-1 text-sm">
-                <span className="label">
-                  Name <Pill kind={r.role === "rep" ? "muted" : "ok"}>{r.role}</Pill>
-                </span>
-                <input name="name" defaultValue={r.name} className="input" />
-              </label>
-              <div className="w-28 text-sm">
-                <span className="label">Mobile</span>
-                <div className="flex min-h-10 items-center">{r.phone ?? "—"}</div>
-              </div>
-              <label className="text-sm">
-                <span className="label">Distributor</span>
-                <DistSelect list={distList} value={r.distributor_id} />
-              </label>
-              <label className="text-sm">
-                <span className="label">New PIN</span>
-                <input name="pin" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" placeholder="unchanged" className="input w-28" />
-              </label>
-              <label className="flex min-h-10 items-center gap-2 text-sm font-bold">
-                <input type="checkbox" name="active" defaultChecked={r.active} className="h-5 w-5 accent-ok" />
-                Can sign in
-              </label>
-              <button className="btn">Save</button>
-            </ActionForm>
-          ))}
+        <h2 className="mb-2 font-extrabold">Reps</h2>
+        {repRows.length ? (
+          <div className="min-w-[820px] divide-y divide-line">
+            {repRows.map((r) => (
+              <ActionForm key={r.id} action={updateRep} className="flex flex-wrap items-end gap-3 py-3">
+                <input type="hidden" name="id" value={r.id} />
+                <label className="min-w-44 flex-1 text-sm">
+                  <span className="label">Name</span>
+                  <input name="name" defaultValue={r.name} className="input" />
+                </label>
+                <div className="w-28 text-sm">
+                  <span className="label">Mobile</span>
+                  <div className="flex min-h-10 items-center">{r.phone ?? "—"}</div>
+                </div>
+                <label className="text-sm">
+                  <span className="label">Distributor</span>
+                  <DistSelect list={distList} value={r.distributor_id} />
+                </label>
+                <label className="text-sm">
+                  <span className="label">New PIN</span>
+                  <input name="pin" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" placeholder="unchanged" className="input w-28" />
+                </label>
+                <label className="flex min-h-10 items-center gap-2 text-sm font-bold">
+                  <input type="checkbox" name="active" defaultChecked={r.active} className="h-5 w-5 accent-ok" />
+                  Can sign in
+                </label>
+                <button className="btn">Save</button>
+              </ActionForm>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">No reps yet. Add one above.</p>
+        )}
+      </section>
+
+      <section className="card mb-4 overflow-x-auto">
+        <h2 className="font-extrabold">Dashboard accounts</h2>
+        <p className="mb-3 text-sm text-muted">
+          Admins can do everything in this dashboard. Only the manager can add admins, switch them off or reset their passwords.
+        </p>
+        {isManager ? (
+          <ActionForm action={addAdmin} className="mb-3 flex flex-wrap items-end gap-3 rounded-xl bg-bg p-3">
+            <label className="min-w-44 flex-1 text-sm">
+              <span className="label">Admin&apos;s name</span>
+              <input name="name" required className="input" />
+            </label>
+            <label className="min-w-56 flex-1 text-sm">
+              <span className="label">Email (they sign in with this)</span>
+              <input name="email" type="email" required className="input" />
+            </label>
+            <label className="text-sm">
+              <span className="label">Starting password (8+)</span>
+              <input name="password" required minLength={8} className="input w-44" autoComplete="new-password" />
+            </label>
+            <button className="btn btn-primary">Add admin</button>
+            <span className="basis-full text-xs text-muted">Share the password with them privately. You can reset it here any time.</span>
+          </ActionForm>
+        ) : null}
+        <div className="min-w-[720px] divide-y divide-line">
+          {staff.map((r) => {
+            const canEdit = isManager || r.id === me.id;
+            return (
+              <ActionForm key={r.id} action={updateRep} className="flex flex-wrap items-end gap-3 py-3">
+                <input type="hidden" name="id" value={r.id} />
+                <label className="min-w-44 flex-1 text-sm">
+                  <span className="label">
+                    Name <Pill kind={r.role === "manager" ? "ok" : "muted"}>{r.role === "manager" ? "Manager" : "Admin"}</Pill>
+                    {r.id === me.id ? <span className="ml-1 text-xs text-muted">(you)</span> : null}
+                  </span>
+                  <input name="name" defaultValue={r.name} className="input" disabled={!canEdit} />
+                </label>
+                <div className="min-w-56 text-sm">
+                  <span className="label">Email</span>
+                  <div className="flex min-h-10 items-center break-all">{emails.get(r.id) ?? "—"}</div>
+                </div>
+                {canEdit ? (
+                  <>
+                    <label className="text-sm">
+                      <span className="label">New password</span>
+                      <input name="pin" type="password" minLength={8} placeholder="unchanged" className="input w-40" autoComplete="new-password" />
+                    </label>
+                    {r.id !== me.id ? (
+                      <label className="flex min-h-10 items-center gap-2 text-sm font-bold">
+                        <input type="checkbox" name="active" defaultChecked={r.active} className="h-5 w-5 accent-ok" />
+                        Can sign in
+                      </label>
+                    ) : (
+                      <input type="hidden" name="active" value="on" />
+                    )}
+                    <button className="btn">Save</button>
+                  </>
+                ) : (
+                  <span className="flex min-h-10 items-center">{r.active ? <Pill kind="ok">Active</Pill> : <Pill kind="muted">Switched off</Pill>}</span>
+                )}
+              </ActionForm>
+            );
+          })}
         </div>
       </section>
 
