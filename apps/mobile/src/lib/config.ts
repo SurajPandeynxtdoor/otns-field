@@ -1,6 +1,6 @@
 // Values come from apps/mobile/.env (see .env.example). EXPO_PUBLIC_ values are baked into the app at build time.
 export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-export const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
+export const SUPABASE_PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 
 // Reps sign in with mobile number + 6-digit PIN. Under the hood that is a Supabase
 // email login of <mobile>@<REP_EMAIL_DOMAIN>. Must match REP_EMAIL_DOMAIN in apps/web.

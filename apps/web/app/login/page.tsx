@@ -1,58 +1,15 @@
-"use client";
+import { Suspense } from "react";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { setupState } from "@/lib/setup-state";
 
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { LoginForm } from "./form";
 
-function LoginForm() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(params.get("error") === "not-manager" ? "This login is not a manager account. Reps use the mobile app." : "");
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    const sb = supabaseBrowser();
-    const { error: err } = await sb.auth.signInWithPassword({ email: email.trim(), password });
-    if (err) {
-      setBusy(false);
-      setError(/invalid/i.test(err.message) ? "Email or password is wrong." : err.message);
-      return;
-    }
-    router.replace("/");
-    router.refresh();
-  }
-
-  return (
-    <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Only Truth Field</h1>
-        <p className="text-sm text-muted">Manager dashboard</p>
-      </div>
-      <div>
-        <label className="label" htmlFor="email">Email</label>
-        <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-      </div>
-      <div>
-        <label className="label" htmlFor="pw">Password</label>
-        <input id="pw" className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-      </div>
-      {error ? <p className="text-sm font-bold text-bad">{error}</p> : null}
-      <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-    </form>
-  );
-}
-
-export default function LoginPage() {
+export default async function LoginPage() {
+  const s = await setupState();
   return (
     <main className="flex min-h-screen items-center justify-center bg-brand p-4">
       <Suspense>
-        <LoginForm />
+        <LoginForm needsSetup={s.kind !== "done"} />
       </Suspense>
     </main>
   );

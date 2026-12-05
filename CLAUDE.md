@@ -10,8 +10,8 @@ Monorepo, no shared package: `apps/mobile` (Expo SDK 58 rep app), `apps/web` (Ne
 
 - **Expo and Next.js here are newer than your training data.** Before touching Expo APIs read `apps/mobile/AGENTS.md`; before touching Next.js read `apps/web/AGENTS.md` and the docs in `apps/web/node_modules/next/dist/docs/`. Notably: Next.js middleware is `proxy.ts`; Cache Components is deliberately **off** in `next.config.ts`.
 - Add Expo packages with `npx expo install <pkg>` (if offline errors: `EXPO_OFFLINE=1 npx expo install <pkg>`).
-- **Database:** never edit a migration that has already been run. Add a new file `supabase/migrations/<timestamp>_<name>.sql` and tell Abhi to run it in the Supabase SQL Editor. Every new table needs RLS enabled and policies; reps see only their own data, managers see everything (`public.is_manager()`).
-- Reps log in as `<mobile>@<REP_EMAIL_DOMAIN>` with a 6-digit PIN as password. Logins are created only by the dashboard (`addRep` in `apps/web/app/(dash)/actions.ts`) using the service-role key, which must never reach the mobile app or client components.
+- **Database:** never edit a migration that has already been run. Add a new file `supabase/migrations/<timestamp>_<name>.sql`, run `bash supabase/make-setup.sh` to regenerate `supabase/setup.sql` (the one-paste file for new projects), and tell Abhi to run **only the new migration** in the Supabase SQL Editor. Every new table needs RLS enabled and policies; reps see only their own data, managers see everything (`public.is_manager()`).
+- The first manager is created on the dashboard's `/setup` page (works only while no manager exists). Reps log in as `<mobile>@<REP_EMAIL_DOMAIN>` with a 6-digit PIN as password. Logins are created only by the dashboard (`addRep` in `apps/web/app/(dash)/actions.ts`) using the Supabase secret key (`SUPABASE_SECRET_KEY`), which must never reach the mobile app or client components.
 - Times are stored in UTC; the working day is India time (`istDate()` helpers in both apps, `public.ist_date()` in SQL).
 - Supabase returns max 1000 rows per request; use `fetchAll()` in the web app for anything that can grow.
 
@@ -23,7 +23,7 @@ Monorepo, no shared package: `apps/mobile` (Expo SDK 58 rep app), `apps/web` (Ne
 
 ```bash
 cd apps/mobile && npx tsc --noEmit && npx expo lint
-cd apps/web && npx eslint . && npm run build   # needs NEXT_PUBLIC_SUPABASE_URL/ANON_KEY set, any value works for build
+cd apps/web && npx eslint . && npm run build   # needs NEXT_PUBLIC_SUPABASE_URL/PUBLISHABLE_KEY set, any value works for build
 ```
 
 SQL changes: run the tests in `supabase/tests/` against a local Postgres 16 (instructions in its README) and add a check for anything new.

@@ -11,7 +11,7 @@
       },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://YOUR-PROJECT-ref.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your-anon-public-key",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_xxxxxxxx",
         "EXPO_PUBLIC_REP_EMAIL_DOMAIN": "rep.onlytruth.app"
       }
     },
@@ -22,7 +22,7 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://YOUR-PROJECT-ref.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your-anon-public-key",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_xxxxxxxx",
         "EXPO_PUBLIC_REP_EMAIL_DOMAIN": "rep.onlytruth.app"
       }
     }

@@ -7,59 +7,82 @@ There are three pieces:
 | Piece | What it is | Where it runs |
 |---|---|---|
 | **Database** | All data, logins, photos | Supabase (cloud) |
-| **Manager dashboard** | Website for you / sales managers | Vercel (cloud) |
+| **Manager dashboard** | Website for you / sales managers | Vercel or Netlify (cloud) |
 | **Rep app** | Android app for field reps | Built by Expo (EAS), installed on reps' phones |
 
 ---
 
-## 1. Create the database (Supabase)
+## 1. Create the database (Supabase) — about 10 minutes
 
-1. Go to <https://supabase.com>, sign up, and click **New project**.
-   - Name: `otns-field`
-   - Region: **Mumbai (ap-south-1)** — closest to your reps
-   - Set a strong database password and save it somewhere safe.
-2. When the project is ready, open **SQL Editor → New query**. Paste in and **Run** each of these files from this repo, **in this order**:
-   1. `supabase/migrations/20261205000001_init.sql`
-   2. `supabase/migrations/20261205000002_storage.sql`
-   3. `supabase/migrations/20261205000003_dashboard.sql`
-   4. `supabase/seed.sql` (sample products and two distributors — edit the names and prices first, or fix them later in the dashboard)
+Supabase changes its screens from time to time. If a button below has moved, use the search box at the top of the Supabase dashboard and type the name in **bold**.
 
-   Each should finish with "Success. No rows returned".
-3. **Turn off public sign-ups** (important — only you should create logins):
-   **Authentication → Sign In / Providers → Email** → switch **off** "Allow new users to sign up". Leave the Email provider itself **on**. Also switch **off** "Confirm email".
-4. **Create your manager login:**
-   **Authentication → Users → Add user → Create new user** → your email + a password → tick **Auto Confirm User**.
-   Then in **SQL Editor** run (with your email):
-   ```sql
-   update public.profiles
-   set role = 'manager', name = 'Abhimanyu Jha'
-   where id = (select id from auth.users where email = 'you@example.com');
-   ```
-5. Copy your keys from **Project Settings → API Keys** (or **Settings → API**):
-   - **Project URL** (looks like `https://abcd1234.supabase.co`)
-   - **anon / publishable key** — safe to put in the app
-   - **service_role / secret key** — **secret**, only goes into Vercel
+### 1.1 Create the project
+1. Go to <https://supabase.com> → **Start your project** → sign in with GitHub or Google.
+2. Click **New project**.
+   - **Name:** `otns-field`
+   - **Database password:** click **Generate a password**, then copy it somewhere safe (you will rarely need it).
+   - **Region:** **South Asia (Mumbai)**
+3. Click **Create new project** and wait 1–2 minutes until the project home page appears.
+
+### 1.2 Create the tables (one paste)
+1. In the left sidebar click **SQL Editor**.
+2. Click **+ New query** (or the **+** next to the query tabs).
+3. Open `supabase/setup.sql` from this repo (on GitHub: open the file → **Copy raw file** button), and paste **everything** into the editor.
+4. Click **Run** (bottom right, or Ctrl + Enter).
+5. You should see **Success. No rows returned**.
+
+> Run this file **once**. If you run it again you'll see "already exists" errors. That's harmless; nothing breaks.
+
+### 1.3 Stop strangers from signing up
+1. Left sidebar → **Authentication** → **Sign In / Providers**.
+2. Switch **off** **Allow new users to sign up**, then click **Save changes**.
+3. Further down, under **Auth Providers**, check that **Email** is still **Enabled**.
+
+Your reps' and managers' logins are created from the dashboard, which is not affected by this switch.
+
+### 1.4 Copy three values for the website
+1. Left sidebar → **Project Settings** (gear icon) → **API Keys**.
+   - If you see a **Create new API keys** button, click it first.
+2. Copy:
+   - **Publishable key** (starts with `sb_publishable_`) — safe to put in the app.
+   - **Secret key** (starts with `sb_secret_`; click the eye icon or **Reveal** to see it) — **keep this private**. It only ever goes into Vercel/Netlify.
+3. Copy the **Project URL**: click **Connect** at the top of the project page (or **Project Settings → Data API**). It looks like `https://abcd1234.supabase.co`.
+
+That's all you do in Supabase. You do **not** need to create users or run any other SQL: the dashboard's setup page creates your manager account.
 
 ---
 
-## 2. Put the dashboard online (Vercel)
+## 2. Put the dashboard online (Vercel or Netlify)
 
-1. Go to <https://vercel.com>, sign in with GitHub, click **Add New → Project**, and import the `otns-field` repo.
-2. Set **Root Directory** to `apps/web`. Framework is detected as Next.js.
-3. Under **Environment Variables** add:
+### Vercel
+1. Go to <https://vercel.com>, sign in with GitHub → **Add New… → Project** → import `otns-field`.
+2. **Root Directory:** click **Edit** and choose `apps/web`.
 
-   | Name | Value |
-   |---|---|
-   | `NEXT_PUBLIC_SUPABASE_URL` | Project URL |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon key |
-   | `SUPABASE_SERVICE_ROLE_KEY` | service_role key (secret) |
-   | `REP_EMAIL_DOMAIN` | `rep.onlytruth.app` |
+### Netlify (alternative)
+1. Go to <https://netlify.com> → **Add new project → Import an existing project** → GitHub → `otns-field`.
+2. **Base directory:** `apps/web` · **Build command:** `npm run build` · **Publish directory:** `.next`.
 
-4. Click **Deploy**. Open the link, sign in with the manager email from step 1.4.
-5. In the dashboard:
+### Both: environment variables
+Add these four, then deploy:
+
+| Name | Value |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key |
+| `SUPABASE_SECRET_KEY` | Secret key (private) |
+| `REP_EMAIL_DOMAIN` | `rep.onlytruth.app` |
+
+### First-time setup page
+1. Open your new website address and add **/setup** to the end, e.g. `https://otns-field.vercel.app/setup`. (The sign-in page also shows a "First time here?" link.)
+2. The page checks each step and ticks it off:
+   - ✓ **Supabase keys added** — if not, it names the missing variable.
+   - ✓ **Database created** — if not, it tells you to run `setup.sql`.
+3. Type **your name, email and a password**, click **Create my manager account**. You're signed straight in.
+   This page only works while there is no manager yet, so nobody can use it after you.
+4. In the dashboard:
    - **Team →** check the distributors, then **Add a rep** (name, mobile, a 6-digit PIN, distributor).
    - **Beats →** create a beat (e.g. "Kothrud"), pick the rep, tick the weekdays it runs.
-   - **Catalog →** check names, MRP, PTR, GST and case sizes.
+   - **Catalog →** check names, MRP, PTR, GST and case sizes (the starting ones are samples).
 
 ---
 
@@ -69,7 +92,7 @@ You do this once per release. It builds in Expo's cloud; nothing to install exce
 
 1. Install Node.js 22 LTS from <https://nodejs.org>.
 2. Create a free account at <https://expo.dev>.
-3. Open `apps/mobile/eas.json` and replace the three `env` values in **both** `preview` and `production` with your Project URL and anon key. (The anon key is designed to be public; the database's security rules protect the data.)
+3. Open `apps/mobile/eas.json` and replace the `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` values in **both** `preview` and `production` with your Project URL and **Publishable key**. (It's designed to be public; the database's security rules protect the data. Never put the Secret key here.)
 4. In a terminal:
    ```bash
    cd apps/mobile
@@ -108,8 +131,8 @@ Google requires a **background-location declaration** for this app: a short vide
 
 ## Updating
 
-- **Database changes:** add a new file in `supabase/migrations/` (never edit old ones once run), then run it in the SQL Editor.
-- **Dashboard:** push to GitHub; Vercel redeploys automatically.
+- **Database changes:** a new file appears in `supabase/migrations/`. Run **only that new file** in the SQL Editor (not `setup.sql`, which is for brand-new projects).
+- **Dashboard:** push to GitHub; Vercel or Netlify redeploys automatically.
 - **App:** change `version` in `apps/mobile/app.json`, then build again (step 3.4) and share the new APK.
 
 ## Running on your laptop (optional)

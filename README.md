@@ -34,8 +34,10 @@ apps/web/         Manager dashboard (Next.js 16, Tailwind, Supabase SSR)
   app/(dash)/     Pages; actions.ts holds every change the dashboard makes
   lib/            Supabase clients, auth guard, helpers
 supabase/
-  migrations/     Database schema, security rules, functions (run in order)
+  setup.sql       One-paste setup for a new project (generated, don't edit)
+  migrations/     Database schema, security rules, functions (source of truth)
   seed.sql        Sample products and distributors
+  tests/          Local SQL checks for the security rules
 ```
 
 ## Checks before committing

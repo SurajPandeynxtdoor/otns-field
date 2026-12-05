@@ -43,7 +43,7 @@ export default function Login() {
           </View>
           <Card>
             {!supabaseConfigured ? (
-              <Text style={[T.p, { color: C.bad, marginBottom: 12 }]}>App is not configured: EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are missing. See SETUP.md.</Text>
+              <Text style={[T.p, { color: C.bad, marginBottom: 12 }]}>App is not configured: EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY are missing. See SETUP.md.</Text>
             ) : null}
             <Field label="Mobile number" value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))} keyboardType="phone-pad" autoComplete="tel" maxLength={10} placeholder="98XXXXXXXX" />
             <Field label="PIN" value={pin} onChangeText={(t) => setPin(t.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" secureTextEntry maxLength={6} placeholder="6 digits" />
