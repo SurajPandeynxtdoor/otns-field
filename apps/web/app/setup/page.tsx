@@ -32,7 +32,12 @@ export default async function SetupPage() {
           <Step n={1} title="Supabase keys added to the website" done={envOk}>
             {s.kind === "missing-env" ? (
               <>
-                Missing: <b>{s.missing.join(", ")}</b>. Add them in Vercel or Netlify → Environment variables, then redeploy. Values are in Supabase → Settings → API Keys.
+                Fix in Vercel or Netlify → Environment variables (no quotes or spaces), then redeploy with &quot;Clear cache&quot;:
+                <ul className="mt-1 list-disc pl-5 font-bold text-bad">
+                  {s.missing.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
               </>
             ) : null}
           </Step>

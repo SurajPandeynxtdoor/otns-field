@@ -1,14 +1,16 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { publicEnvProblems, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./lib/env";
+
 // Runs before every page: keeps the Supabase login fresh and sends signed-out visitors to /login.
 export async function proxy(request: NextRequest) {
-  // Before setup the keys may be missing; let /setup explain what to do instead of crashing.
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+  // If the Supabase settings are missing or mistyped, let /setup explain what to do instead of crashing.
+  if (publicEnvProblems().length) {
     return request.nextUrl.pathname.startsWith("/setup") ? NextResponse.next() : NextResponse.redirect(new URL("/setup", request.url));
   }
   let response = NextResponse.next({ request });
-  const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+  const supabase = createServerClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(list) {

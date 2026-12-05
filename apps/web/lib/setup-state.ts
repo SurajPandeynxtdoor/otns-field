@@ -2,6 +2,7 @@ import "server-only";
 
 import { connection } from "next/server";
 
+import { publicEnvProblems } from "./env";
 import { supabaseAdmin } from "./supabase/admin";
 
 export type SetupState =
@@ -14,7 +15,10 @@ export type SetupState =
 /** Works out how far the first-time setup has got, so /setup and /login can guide the user. */
 export async function setupState(): Promise<SetupState> {
   await connection(); // always check live, never at build time
-  const missing = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"].filter((k) => !process.env[k]);
+  const missing = publicEnvProblems();
+  const secret = (process.env.SUPABASE_SECRET_KEY ?? "").trim();
+  if (!secret) missing.push("SUPABASE_SECRET_KEY is missing");
+  else if (secret.includes("sb_publishable_")) missing.push("SUPABASE_SECRET_KEY contains the Publishable key; use the Secret key (sb_secret_…)");
   if (missing.length) return { kind: "missing-env", missing };
   try {
     const { count, error } = await supabaseAdmin().from("profiles").select("id", { count: "exact", head: true }).in("role", ["manager", "admin"]);
