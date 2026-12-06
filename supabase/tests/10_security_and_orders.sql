@@ -20,14 +20,14 @@ insert into retailers(name,owner_name,phone,outlet_type,beat_id,address,pincode,
 insert into attendance(work_date,started_at,start_lat,start_lng) values (current_date, now(), 18.5,73.8) returning rep_id is not null;
 insert into location_pings(recorded_at,lat,lng) values (now(),18.5,73.8),(now()+interval '2 min',18.501,73.801);
 insert into visits(id,retailer_id,work_date,checkin_at,lat,lng) values ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',current_date,now(),18.5080,73.8077) returning distance_m, outside_geofence;
-select (submit_order(jsonb_build_object('id','40000000-0000-0000-0000-000000000001','retailer_id','20000000-0000-0000-0000-000000000001','visit_id','30000000-0000-0000-0000-000000000001','note','deliver tmrw','items',jsonb_build_array(jsonb_build_object('product_id',(select id from products where sku='MK-PP-70'),'qty',24),jsonb_build_object('product_id',(select id from products where sku='CS-CL-200'),'qty',6))))).order_no;
+select (submit_order(jsonb_build_object('id','40000000-0000-0000-0000-000000000001','retailer_id','20000000-0000-0000-0000-000000000001','visit_id','30000000-0000-0000-0000-000000000001','note','deliver tmrw','items',jsonb_build_array(jsonb_build_object('product_id',(select id from products where sku='RM-LPP-80J'),'qty',24),jsonb_build_object('product_id',(select id from products where sku='MK-GRN-200'),'qty',6))))).order_no;
 select order_no, subtotal, tax, total, distributor_id is not null from orders;
 select (submit_order(jsonb_build_object('id','40000000-0000-0000-0000-000000000001','retailer_id','20000000-0000-0000-0000-000000000001','items','[]'::jsonb))).total as idempotent_total;
 select submit_order(jsonb_build_object('id','40000000-0000-0000-0000-000000000002','retailer_id','20000000-0000-0000-0000-000000000002','items',jsonb_build_array(jsonb_build_object('product_id',(select id from products limit 1),'qty',1))));
 update visits set checkout_at=now(), outcome='order', order_id='40000000-0000-0000-0000-000000000001' where id='30000000-0000-0000-0000-000000000001';
 update orders set status='delivered'; select 'rep order status', status from orders;
 insert into orders(id,rep_id,retailer_id,order_date,placed_at) values (gen_random_uuid(),auth.uid(),'20000000-0000-0000-0000-000000000001',current_date,now());
-update products set ptr=1; select 'ptr after rep update', ptr from products where sku='MK-PP-70';
+update products set ptr=1; select 'ptr after rep update', ptr from products where sku='RM-LPP-80J';
 select 'items visible', count(*) from order_items;
 -- act as Pooja
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000c',false);
