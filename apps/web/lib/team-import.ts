@@ -1,0 +1,217 @@
+// Turns uploaded distributor and salesman lists into changes. Used by the browser for the
+// preview and by the server, which works it out again before saving.
+
+import { type Cell, parseCsv } from "./catalog-import";
+
+export { parseCsv };
+export type { Cell };
+
+const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+const clean = (s: unknown) => (s === null || s === undefined ? "" : String(s).replace(/\s+/g, " ").trim());
+const text = (v: Cell) => (typeof v === "number" ? String(v) : clean(v));
+const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+function phone10(v: Cell): string | null {
+  let d = text(v).replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? d : null;
+}
+const yesNo = (v: Cell): boolean | null => {
+  const s = text(v).toLowerCase();
+  if (!s) return null;
+  if (typeof v === "boolean") return v;
+  return !/^(no|n|false|0|off|inactive|left|disabled)$/.test(s);
+};
+
+function headerMap<F extends string>(rows: Cell[][], aliases: Record<F, string[]>, needs: (c: Partial<Record<F, number>>) => boolean) {
+  let best: { headerIndex: number; columns: Partial<Record<F, number>>; score: number } | null = null;
+  rows.slice(0, 10).forEach((row, i) => {
+    const columns: Partial<Record<F, number>> = {};
+    row.forEach((cell, c) => {
+      const h = norm(cell);
+      for (const f of Object.keys(aliases) as F[]) if (columns[f] === undefined && aliases[f].includes(h)) columns[f] = c;
+    });
+    const score = Object.keys(columns).length;
+    if (needs(columns) && (!best || score > best.score)) best = { headerIndex: i, columns, score };
+  });
+  return best as { headerIndex: number; columns: Partial<Record<F, number>> } | null;
+}
+
+export type Kind = "new" | "update" | "same" | "error";
+export type Planned<V> = { line: number; kind: Kind; id?: string; values?: V; changes?: string[]; problems?: string[]; warnings?: string[]; label: string };
+
+/* ---------------- distributors ---------------- */
+
+export type ExistingDistributor = { id: string; name: string; code: string | null; city: string | null; phone: string | null; gstin: string | null; active: boolean };
+export type DistributorValues = { name: string; code: string | null; city: string | null; phone: string | null; gstin: string | null; active: boolean };
+
+type DField = "code" | "name" | "city" | "phone" | "gstin" | "active";
+const D_ALIASES: Record<DField, string[]> = {
+  code: ["distcode", "dist code", "distributor code", "code", "db code", "dist. code"],
+  name: ["distname", "dist name", "distributor", "distributor name", "name", "db name", "dist. name", "firm name"],
+  city: ["city", "area", "town", "location", "zone", "region"],
+  phone: ["phone", "mobile", "mobile number", "mobile no", "contact", "contact number", "phone number"],
+  gstin: ["gst", "gstin", "gst no", "gst number", "gstin no"],
+  active: ["active", "status", "live"],
+};
+
+export function planDistributorImport(rows: Cell[][], existing: ExistingDistributor[]): { rows: Planned<DistributorValues>[]; error?: string } {
+  const map = headerMap(rows, D_ALIASES, (c) => c.name !== undefined || c.code !== undefined);
+  if (!map) return { rows: [], error: "Couldn't find a header row with a DistName (or DistCode) column in the first 10 rows." };
+  const { headerIndex, columns: col } = map;
+  const get = (row: Cell[], f: DField) => (col[f] === undefined ? undefined : row[col[f]!]);
+  const byCode = new Map(existing.filter((d) => d.code).map((d) => [d.code!.toUpperCase(), d]));
+  const byName = new Map(existing.map((d) => [key(d.name), d]));
+  const seen = new Set<string>();
+  const out: Planned<DistributorValues>[] = [];
+
+  rows.slice(headerIndex + 1).forEach((row, i) => {
+    const line = headerIndex + i + 2;
+    const code = text(get(row, "code") as Cell).toUpperCase();
+    const name = clean(get(row, "name"));
+    if (!code && !name) return;
+    const label = name || code;
+    const problems: string[] = [];
+    const warnings: string[] = [];
+    const match = (code && byCode.get(code)) || (name ? byName.get(key(name)) : undefined);
+    const rawPhone = text(get(row, "phone") as Cell);
+    const phone = phone10(rawPhone);
+    if (rawPhone && !phone) warnings.push(`phone "${rawPhone}" isn't a valid 10-digit mobile, left blank`);
+    const rawGst = clean(get(row, "gstin")).toUpperCase().replace(/\s/g, "");
+    const gst = rawGst && GSTIN.test(rawGst) ? rawGst : null;
+    if (rawGst && !gst) warnings.push(`GST "${rawGst}" isn't a valid GSTIN, left blank`);
+    const values: DistributorValues = {
+      name: name || match?.name || "",
+      code: code || match?.code || null,
+      city: clean(get(row, "city")).replace(/\s*\.$/, "") || match?.city || null,
+      phone: phone ?? match?.phone ?? null,
+      gstin: gst ?? match?.gstin ?? null,
+      active: yesNo(get(row, "active") as Cell) ?? match?.active ?? true,
+    };
+    if (!values.name) problems.push("no distributor name");
+    const k = values.code ? `c:${values.code}` : `n:${key(values.name)}`;
+    if (seen.has(k)) problems.push("appears twice in the file");
+    seen.add(k);
+    if (!match && values.code && byCode.has(values.code)) problems.push(`code ${values.code} already belongs to ${byCode.get(values.code)!.name}`);
+    if (problems.length) return out.push({ line, kind: "error", problems, warnings, label });
+    if (!match) return out.push({ line, kind: "new", values, warnings, label });
+    const changes: string[] = [];
+    for (const [f, nice] of [["name", "name"], ["code", "code"], ["city", "area"], ["phone", "phone"], ["gstin", "GST"], ["active", "active"]] as const) {
+      if ((match[f] ?? null) !== (values[f] ?? null)) changes.push(`${nice}: ${match[f] ?? "—"} → ${values[f] ?? "—"}`);
+    }
+    out.push({ line, kind: changes.length ? "update" : "same", id: match.id, values, changes, warnings, label });
+  });
+  return { rows: out };
+}
+
+/* ---------------- salesmen (reps) ---------------- */
+
+export type ExistingRep = { id: string; name: string; phone: string | null; role: string; distributor_id: string | null; active: boolean };
+export type ExistingBeat = { id: string; name: string; rep_id: string | null };
+export type RepContext = { people: ExistingRep[]; distributors: ExistingDistributor[]; beats: ExistingBeat[] };
+export type RepValues = {
+  name: string;
+  phone: string;
+  pin: string | null; // null: keep (existing) or generate (new)
+  active: boolean;
+  distKey: string | null;
+  routes: string[];
+};
+export type PlannedDist = { key: string; id?: string; code: string | null; name: string };
+export type PlannedRoute = { name: string; id?: string; fromRep: string | null; toLine: number };
+export type RepPlan = { rows: Planned<RepValues>[]; distributors: PlannedDist[]; routes: PlannedRoute[]; error?: string };
+
+type RField = "name" | "phone" | "pin" | "dist_code" | "dist_name" | "route" | "active";
+const R_ALIASES: Record<RField, string[]> = {
+  name: ["salesman", "slaesman", "salesman name", "sales man", "name", "rep", "rep name", "employee name", "dsr", "salesperson", "sales person"],
+  phone: ["mobile", "mobile number", "mobile no", "mobile no.", "phone", "phone number", "contact", "contact number", "salesman mobile"],
+  pin: ["pin", "login pin", "password"],
+  dist_code: ["distcode", "dist code", "distributor code", "db code", "dist. code"],
+  dist_name: ["distname", "dist name", "distributor", "distributor name", "db name", "dist. name"],
+  route: ["route", "routes", "beat", "beats", "route name"],
+  active: ["active", "status", "can sign in"],
+};
+
+export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
+  const map = headerMap(rows, R_ALIASES, (c) => c.name !== undefined && c.phone !== undefined);
+  if (!map) return { rows: [], distributors: [], routes: [], error: "Couldn't find a header row with Salesman (name) and Mobile columns in the first 10 rows." };
+  const { headerIndex, columns: col } = map;
+  const get = (row: Cell[], f: RField) => (col[f] === undefined ? undefined : row[col[f]!]);
+  const byPhone = new Map(ctx.people.filter((p) => p.phone).map((p) => [p.phone!, p]));
+  const distByCode = new Map(ctx.distributors.filter((d) => d.code).map((d) => [d.code!.toUpperCase(), d]));
+  const distByName = new Map(ctx.distributors.map((d) => [key(d.name), d]));
+  const beatByName = new Map(ctx.beats.map((b) => [key(b.name), b]));
+  const repName = new Map(ctx.people.map((p) => [p.id, p.name]));
+  const dists = new Map<string, PlannedDist>();
+  const routes = new Map<string, PlannedRoute>();
+  const seenPhones = new Set<string>();
+  const out: Planned<RepValues>[] = [];
+
+  rows.slice(headerIndex + 1).forEach((row, i) => {
+    const line = headerIndex + i + 2;
+    const name = clean(get(row, "name"));
+    const rawPhone = text(get(row, "phone") as Cell);
+    if (!name && !rawPhone) return;
+    const label = name || rawPhone;
+    const problems: string[] = [];
+    const warnings: string[] = [];
+    const phone = phone10(rawPhone);
+    if (!name) problems.push("no name");
+    if (!phone) problems.push(rawPhone ? `mobile "${rawPhone}" isn't a valid 10-digit number (it's their login)` : "no mobile number (it's their login)");
+    if (phone && seenPhones.has(phone)) problems.push(`mobile ${phone} appears twice in the file`);
+    if (phone) seenPhones.add(phone);
+    const match = phone ? byPhone.get(phone) : undefined;
+    if (match && match.role !== "rep") problems.push(`mobile ${phone} belongs to a dashboard account (${match.name})`);
+
+    const rawPin = text(get(row, "pin") as Cell);
+    const pin = /^\d{6}$/.test(rawPin) ? rawPin : null;
+    if (rawPin && !pin) problems.push("PIN must be exactly 6 digits");
+
+    const dCode = text(get(row, "dist_code") as Cell).toUpperCase();
+    const dName = clean(get(row, "dist_name"));
+    let distKey: string | null = null;
+    if (dCode || dName) {
+      const found = (dCode && distByCode.get(dCode)) || (dName ? distByName.get(key(dName)) : undefined);
+      distKey = dCode ? `code:${dCode}` : `name:${key(dName)}`;
+      if (!dists.has(distKey)) {
+        if (found) dists.set(distKey, { key: distKey, id: found.id, code: found.code, name: found.name });
+        else if (dName) dists.set(distKey, { key: distKey, code: dCode || null, name: dName });
+        else {
+          warnings.push(`distributor code ${dCode} not found and no DistName given, left unset`);
+          distKey = null;
+        }
+      }
+    }
+
+    const routeNames = clean(get(row, "route"))
+      .split(/[;|,]/)
+      .map((r) => r.trim())
+      .filter(Boolean);
+    for (const r of routeNames) {
+      const k = key(r);
+      if (routes.has(k)) {
+        if (routes.get(k)!.toLine !== line) warnings.push(`route ${r} is also given to the salesman on row ${routes.get(k)!.toLine}; that row wins`);
+        continue;
+      }
+      const b = beatByName.get(k);
+      routes.set(k, { name: b?.name ?? r, id: b?.id, fromRep: b?.rep_id && b.rep_id !== match?.id ? repName.get(b.rep_id) ?? "another rep" : null, toLine: line });
+      if (b?.rep_id && b.rep_id !== match?.id) warnings.push(`route ${b.name} moves from ${repName.get(b.rep_id) ?? "another rep"}`);
+    }
+
+    const values: RepValues = { name, phone: phone ?? "", pin, active: yesNo(get(row, "active") as Cell) ?? match?.active ?? true, distKey, routes: routeNames };
+    if (problems.length) return out.push({ line, kind: "error", problems, warnings, label });
+    if (!match) return out.push({ line, kind: "new", values, warnings, changes: [pin ? "PIN from file" : "PIN will be generated"], label });
+    const changes: string[] = [];
+    if (match.name !== name) changes.push(`name: ${match.name} → ${name}`);
+    if (match.active !== values.active) changes.push(values.active ? "switched on" : "switched off");
+    if (pin) changes.push("new PIN");
+    const dist = distKey ? dists.get(distKey) : undefined;
+    if (dist && dist.id !== match.distributor_id) changes.push(`distributor → ${dist.name}`);
+    const myRoutes = routeNames.filter((r) => routes.get(key(r))?.toLine === line && beatByName.get(key(r))?.rep_id !== match.id);
+    if (myRoutes.length) changes.push(`routes: + ${myRoutes.join(", ")}`);
+    out.push({ line, kind: changes.length ? "update" : "same", id: match.id, values, changes, warnings, label });
+  });
+  return { rows: out, distributors: [...dists.values()], routes: [...routes.values()] };
+}

@@ -7,6 +7,8 @@ import { requireManager } from "@/lib/auth";
 import { type Cell, planImport } from "@/lib/catalog-import";
 import { fetchAll } from "@/lib/fetch-all";
 import { type ExistingOutlet, type OutletValues, planOutletImport } from "@/lib/outlet-import";
+import { type ExistingDistributor, planDistributorImport, planRepImport } from "@/lib/team-import";
+import { randomInt } from "node:crypto";
 import { ORDER_STATUSES } from "@/lib/format";
 import { repEmail, supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -17,7 +19,7 @@ import { supabaseServer } from "@/lib/supabase/server";
  * They return { ok } or { error } so forms can show a message.
  */
 
-export type Result = { ok?: string; error?: string } | null;
+export type Result = { ok?: string; error?: string; pins?: { name: string; phone: string; pin: string }[] } | null;
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const done = (msg: string, ...paths: string[]): Result => {
   for (const p of paths) revalidatePath(p, "layout");
@@ -353,4 +355,139 @@ export async function importOutlets(rowsJson: string): Promise<Result> {
   if (newBeats.length) tips.push("set which weekdays each new route runs on the Beats page");
   if (plan.unknownSalesmen.length) tips.push(`add ${plan.unknownSalesmen.length} salesm${plan.unknownSalesmen.length > 1 ? "en" : "an"} on Team, then give them their routes on Beats`);
   return done(`Import done: ${parts.join(", ")}.${tips.length ? " Next: " + tips.join("; ") + "." : ""}`, "/outlets");
+}
+
+// ---------- distributor and salesman imports ----------
+const parseRows = (json: string, max: number): Cell[][] | null => {
+  try {
+    const rows = JSON.parse(json);
+    return Array.isArray(rows) && rows.length <= max ? rows : null;
+  } catch {
+    return null;
+  }
+};
+
+export async function importDistributors(rowsJson: string): Promise<Result> {
+  const { db } = await requireManager();
+  const rows = parseRows(rowsJson, 5000);
+  if (!rows) return { error: "Couldn't read the uploaded rows (max 5,000)." };
+  const { data: existing, error: e0 } = await db.from("distributors").select("id, name, code, city, phone, gstin, active");
+  if (e0) return { error: e0.message };
+  const plan = planDistributorImport(rows, (existing ?? []) as ExistingDistributor[]);
+  if (plan.error) return { error: plan.error };
+  const news = plan.rows.filter((r) => r.kind === "new").map((r) => r.values!);
+  if (news.length) {
+    const { error } = await db.from("distributors").insert(news);
+    if (error) return { error: error.code === "23505" ? "A distributor code in the file already exists. Refresh and upload again." : error.message };
+  }
+  let updated = 0;
+  let failed = 0;
+  for (const r of plan.rows.filter((x) => x.kind === "update")) {
+    const { error } = await db.from("distributors").update(r.values!).eq("id", r.id!);
+    if (error) failed++;
+    else updated++;
+  }
+  const skipped = plan.rows.filter((r) => r.kind === "error").length;
+  return done(`Import done: ${news.length} distributors added, ${updated} updated${skipped ? `, ${skipped} skipped` : ""}${failed ? `, ${failed} failed` : ""}.`, "/team");
+}
+
+/**
+ * Salesman upload: creates a login for each new salesman (mobile + PIN; a PIN is generated when
+ * the file has none), updates existing ones matched by mobile, and hands them their routes.
+ * Generated PINs are returned once so the manager can share them.
+ */
+export async function importReps(rowsJson: string): Promise<Result> {
+  const { db } = await requireManager();
+  const rows = parseRows(rowsJson, 2000);
+  if (!rows) return { error: "Couldn't read the uploaded rows (max 2,000)." };
+  const [people, dists, beats] = await Promise.all([
+    db.from("profiles").select("id, name, phone, role, distributor_id, active"),
+    db.from("distributors").select("id, name, code, city, phone, gstin, active"),
+    db.from("beats").select("id, name, rep_id"),
+  ]);
+  const plan = planRepImport(rows, { people: people.data ?? [], distributors: (dists.data ?? []) as ExistingDistributor[], beats: beats.data ?? [] });
+  if (plan.error) return { error: plan.error };
+  const admin = supabaseAdmin();
+  const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  // distributors named in the file that don't exist yet
+  const distId = new Map(plan.distributors.filter((d) => d.id).map((d) => [d.key, d.id!]));
+  for (const d of plan.distributors.filter((x) => !x.id)) {
+    const { data, error } = await db.from("distributors").insert({ name: d.name, code: d.code }).select("id").single();
+    if (error) return { error: `Couldn't add distributor ${d.name}: ${error.message}` };
+    distId.set(d.key, data.id);
+  }
+
+  const pins: { name: string; phone: string; pin: string }[] = [];
+  const repIdByLine = new Map<number, string>();
+  let added = 0;
+  let updated = 0;
+  const failures: string[] = [];
+
+  for (const r of plan.rows.filter((x) => x.kind === "new")) {
+    const v = r.values!;
+    const pin = v.pin ?? String(randomInt(100000, 1000000));
+    const { data, error } = await admin.auth.admin.createUser({
+      email: repEmail(v.phone),
+      password: pin,
+      email_confirm: true,
+      user_metadata: { name: v.name, phone: v.phone, distributor_id: v.distKey ? distId.get(v.distKey) ?? "" : "" },
+    });
+    if (error || !data.user) {
+      failures.push(`${v.name}: ${/already/i.test(error?.message ?? "") ? "a login with this mobile already exists" : error?.message}`);
+      continue;
+    }
+    if (!v.active) {
+      await db.from("profiles").update({ active: false }).eq("id", data.user.id);
+      await admin.auth.admin.updateUserById(data.user.id, { ban_duration: "876000h" });
+    }
+    repIdByLine.set(r.line, data.user.id);
+    if (!v.pin) pins.push({ name: v.name, phone: v.phone, pin });
+    added++;
+  }
+
+  for (const r of plan.rows.filter((x) => x.kind === "update" || x.kind === "same")) {
+    repIdByLine.set(r.line, r.id!);
+    if (r.kind === "same") continue;
+    const v = r.values!;
+    const patch: { name: string; active: boolean; distributor_id?: string } = { name: v.name, active: v.active };
+    if (v.distKey && distId.get(v.distKey)) patch.distributor_id = distId.get(v.distKey)!;
+    const { error } = await db.from("profiles").update(patch).eq("id", r.id!);
+    if (error) {
+      failures.push(`${v.name}: ${error.message}`);
+      continue;
+    }
+    const auth: { password?: string; ban_duration: string } = { ban_duration: v.active ? "none" : "876000h" };
+    if (v.pin) auth.password = v.pin;
+    const { error: e2 } = await admin.auth.admin.updateUserById(r.id!, auth);
+    if (e2) failures.push(`${v.name}: ${e2.message}`);
+    else updated++;
+  }
+
+  // routes → beats
+  let routesNew = 0;
+  let routesSet = 0;
+  for (const rt of plan.routes) {
+    const repId = repIdByLine.get(rt.toLine);
+    if (!repId) continue;
+    if (rt.id) {
+      const { error } = await db.from("beats").update({ rep_id: repId }).eq("id", rt.id);
+      if (!error) routesSet++;
+    } else {
+      const existing = (beats.data ?? []).find((b) => k(b.name) === k(rt.name));
+      const { error } = existing ? await db.from("beats").update({ rep_id: repId }).eq("id", existing.id) : await db.from("beats").insert({ name: rt.name, rep_id: repId, days: [] });
+      if (!error) {
+        if (existing) routesSet++;
+        else routesNew++;
+      }
+    }
+  }
+
+  const skipped = plan.rows.filter((r) => r.kind === "error").length;
+  const parts = [`${added} salesmen added`, `${updated} updated`];
+  if (routesNew || routesSet) parts.push(`${routesNew + routesSet} routes assigned${routesNew ? ` (${routesNew} new)` : ""}`);
+  if (skipped) parts.push(`${skipped} skipped`);
+  if (failures.length) parts.push(`${failures.length} failed (${failures.slice(0, 3).join("; ")}${failures.length > 3 ? "…" : ""})`);
+  const res = done(`Import done: ${parts.join(", ")}.${routesNew ? " Set weekdays for new routes on Beats." : ""}`, "/team");
+  return pins.length ? { ...res, pins } : res;
 }

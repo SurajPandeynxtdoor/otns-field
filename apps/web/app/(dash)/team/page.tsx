@@ -1,11 +1,12 @@
 import { ActionForm } from "@/components/action-form";
+import { TeamImport } from "@/components/team-import";
 import { PageHead, Pill } from "@/components/ui";
 import { requireManager } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import { addAdmin, addRep, saveDistributor, saveSettings, updateRep } from "../actions";
 
-type Dist = { id: string; name: string; city: string | null; phone: string | null; gstin: string | null };
+type Dist = { id: string; name: string; code?: string | null; city: string | null; phone: string | null; gstin: string | null; active?: boolean };
 
 function DistSelect({ list, value }: { list: Dist[]; value?: string | null }) {
   return (
@@ -25,6 +26,7 @@ export default async function Team() {
     db.from("distributors").select("*").order("name"),
     db.from("settings").select("*").maybeSingle(),
   ]);
+  const { data: beatList } = await db.from("beats").select("id, name, rep_id");
   const distList = (dists.data ?? []) as Dist[];
   const people = reps.data ?? [];
   const repRows = people.filter((p) => p.role === "rep");
@@ -38,6 +40,20 @@ export default async function Team() {
   return (
     <>
       <PageHead title="Team" sub="Reps sign in to the app with their mobile number and a 6-digit PIN you set here." />
+      {(() => {
+        const ctx = {
+          people: people.map((p) => ({ id: p.id, name: p.name, phone: p.phone, role: p.role, distributor_id: p.distributor_id, active: p.active })),
+          distributors: distList.map((d) => ({ id: d.id, name: d.name, code: d.code ?? null, city: d.city ?? null, phone: d.phone ?? null, gstin: d.gstin ?? null, active: d.active ?? true })),
+          beats: beatList ?? [],
+        };
+        return (
+          <details className="mb-4" open={!people.some((p) => p.role === "rep")}>
+            <summary className="mb-3 cursor-pointer text-sm font-bold text-brand">Upload salesmen or distributors from a spreadsheet</summary>
+            <TeamImport kind="salesmen" ctx={ctx} />
+            <TeamImport kind="distributors" ctx={ctx} />
+          </details>
+        );
+      })()}
 
       <section className="card mb-4">
         <h2 className="mb-3 font-extrabold">Add a rep</h2>
