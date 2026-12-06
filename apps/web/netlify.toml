@@ -1,0 +1,9 @@
+# Netlify build settings for the manager dashboard (this folder is the "base directory").
+# The Next.js runtime turns the app's pages into server functions; without it Netlify
+# looks for static files and every page shows "Page not found".
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
