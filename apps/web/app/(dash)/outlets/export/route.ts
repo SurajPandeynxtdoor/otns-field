@@ -3,9 +3,18 @@ import { fetchAll } from "@/lib/fetch-all";
 
 // All outlets in the layout the outlet importer reads (your outlet-addition format first,
 // then optional extra columns). With ?template=1 it's just the headings.
+// With ?dist=<distributor id> only that distributor's outlets; ?dist=none = outlets with no distributor.
 export async function GET(req: Request) {
   const { db } = await requireManager();
-  const template = new URL(req.url).searchParams.get("template") === "1";
+  const params = new URL(req.url).searchParams;
+  const template = params.get("template") === "1";
+  const dist = params.get("dist") ?? "";
+  let fileName = template ? "outlet-template" : "only-truth-outlets";
+  if (!template && dist && dist !== "none") {
+    const { data: d } = await db.from("distributors").select("name, code").eq("id", dist).maybeSingle();
+    if (!d) return new Response("Distributor not found", { status: 404 });
+    fileName = `outlets-${(d.code || d.name).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "distributor"}`;
+  } else if (!template && dist === "none") fileName = "outlets-no-distributor";
   const head = ["Area", "Zone", "DistCode", "DistName", "Outlet code", "Route", "Salesman", "Mobile number", "GST", "Outlet name", "Owner", "Address", "Pincode", "Outlet type"];
   type One<T> = T | T[] | null;
   const one = <T,>(x: One<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x);
@@ -14,13 +23,15 @@ export async function GET(req: Request) {
     ? []
     : (
         await fetchAll<R>(
-          (a, b) =>
-            db
+          (a, b) => {
+            let x = db
               .from("retailers")
               .select("outlet_code, name, area, zone, phone, gstin, owner_name, address, pincode, outlet_type, beats(name, profiles(name)), distributors(name, code)")
-              .neq("status", "rejected")
-              .order("name")
-              .range(a, b) as unknown as PromiseLike<{ data: R[] | null; error: { message: string } | null }>,
+              .neq("status", "rejected");
+            if (dist === "none") x = x.is("distributor_id", null);
+            else if (dist) x = x.eq("distributor_id", dist);
+            return x.order("name").range(a, b) as unknown as PromiseLike<{ data: R[] | null; error: { message: string } | null }>;
+          },
         )
       ).map((r) => {
         const beat = one(r.beats);
@@ -34,6 +45,6 @@ export async function GET(req: Request) {
   };
   const csv = "﻿" + [head, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
   return new Response(csv, {
-    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${template ? "outlet-template" : "only-truth-outlets"}.csv"` },
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${fileName}.csv"` },
   });
 }

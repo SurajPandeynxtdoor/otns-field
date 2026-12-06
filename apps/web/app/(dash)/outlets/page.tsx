@@ -10,7 +10,7 @@ import { decideRetailer, moveOutlet } from "../actions";
 
 type Row = { id: string; name: string; outlet_code: string | null; area: string | null; zone: string | null; owner_name: string | null; phone: string | null; outlet_type: string; beat_id: string; address: string | null; pincode: string | null; status: string; created_at: string; lat: number | null; lng: number | null };
 
-export default async function Outlets({ searchParams }: { searchParams: Promise<{ q?: string; beat?: string; status?: string }> }) {
+export default async function Outlets({ searchParams }: { searchParams: Promise<{ q?: string; beat?: string; status?: string; dist?: string }> }) {
   const { db } = await requireManager();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
@@ -25,6 +25,8 @@ export default async function Outlets({ searchParams }: { searchParams: Promise<
     let x = db.from("retailers").select("id, name, outlet_code, area, zone, owner_name, phone, outlet_type, beat_id, address, pincode, status, created_at, lat, lng").order("name");
     if (status) x = x.eq("status", status);
     if (sp.beat) x = x.eq("beat_id", sp.beat);
+    if (sp.dist === "none") x = x.is("distributor_id", null);
+    else if (sp.dist) x = x.eq("distributor_id", sp.dist);
     const term = q.replace(/[%,()]/g, "");
     if (term) x = x.or(`name.ilike.%${term}%,phone.ilike.%${term}%,owner_name.ilike.%${term}%,outlet_code.ilike.%${term}%,area.ilike.%${term}%`);
     return x.range(a, b);
@@ -32,6 +34,8 @@ export default async function Outlets({ searchParams }: { searchParams: Promise<
   const repName = new Map((reps.data ?? []).map((r) => [r.id, r.name]));
   const beatList = (beats.data ?? []).map((b) => ({ ...b, label: `${b.name}${b.rep_id ? " · " + (repName.get(b.rep_id) ?? "") : ""}` }));
   const shown = rows.slice(0, 500);
+  const distList = [...(dists.data ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const distLabel = sp.dist === "none" ? "no distributor" : distList.find((d) => d.id === sp.dist)?.name;
 
   return (
     <>
@@ -59,6 +63,16 @@ export default async function Outlets({ searchParams }: { searchParams: Promise<
           </select>
         </label>
         <label className="text-sm">
+          <span className="label">Distributor</span>
+          <select name="dist" defaultValue={sp.dist ?? ""} className="input">
+            <option value="">All</option>
+            {distList.map((d) => (
+              <option key={d.id} value={d.id}>{d.code ? `${d.code} · ${d.name}` : d.name}</option>
+            ))}
+            <option value="none">No distributor set</option>
+          </select>
+        </label>
+        <label className="text-sm">
           <span className="label">Status</span>
           <select name="status" defaultValue={status} className="input">
             <option value="active">Approved</option>
@@ -68,6 +82,11 @@ export default async function Outlets({ searchParams }: { searchParams: Promise<
           </select>
         </label>
         <button className="btn btn-primary">Show</button>
+        {distLabel ? (
+          <a href={`/outlets/export?dist=${encodeURIComponent(sp.dist ?? "")}`} className="btn" title="Approved and awaiting-approval outlets, in the outlet upload format">
+            Download {distLabel} outlets
+          </a>
+        ) : null}
       </form>
       <div className="card overflow-x-auto">
         <table className="tbl min-w-[900px]">
