@@ -17,8 +17,8 @@ insert into public.products (sku, name, short_name, category, pack_size, mrp, pt
   ('RM-MMS-25P', 'Magic Masala Roasted Makhana 25g Pouch', 'Magic Masala', 'Roasted Makhana', '25 g pouch', 50, 31.67, 5, 50, '#c77700', 120),
   ('RM-MNT-25P', 'Mint Masti Roasted Makhana 25g Pouch', 'Mint Masti', 'Roasted Makhana', '25 g pouch', 50, 31.67, 5, 50, '#1f8a70', 130),
   ('RM-HSP-25P', 'Himalayan Salt & Black Pepper Roasted Makhana 25g Pouch', 'Salt & Pepper', 'Roasted Makhana', '25 g pouch', 50, 31.67, 5, 50, '#24476b', 140),
-  ('CH-MLT-150', 'Multigrain Chilla 150g', 'Multigrain', 'Chilla', '150 g', 99, 59.40, 5, 40, '#8a6d1f', 150),
-  ('CH-OAT-150', 'Oats Chilla 150g', 'Oats', 'Chilla', '150 g', 99, 59.40, 5, 40, '#a0522d', 160)
+  ('CH-MLT-150', 'Multigrain Cheela 150g', 'Multigrain', 'Cheela', '150 g', 99, 59.40, 5, 40, '#8a6d1f', 150),
+  ('CH-OAT-150', 'Oats Cheela 150g', 'Oats', 'Cheela', '150 g', 99, 59.40, 5, 40, '#a0522d', 160)
 on conflict (sku) do nothing;
 
 insert into public.distributors (name, city) values

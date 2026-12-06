@@ -569,6 +569,32 @@ create trigger profiles_guard before update on public.profiles
 revoke execute on function public.profiles_guard() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
+-- migrations/20261206000007_product_images.sql
+-- ---------------------------------------------------------------------------
+-- Product photos. Each product can have one photo, stored in the public "products" bucket
+-- (pack shots are public anyway, and the app can then show and cache them without a login).
+-- Only managers and admins can upload, replace or remove photos.
+
+alter table public.products add column image_path text;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('products', 'products', true, 3145728, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+create policy product_images_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'products' and public.is_manager());
+
+create policy product_images_update on storage.objects for update to authenticated
+  using (bucket_id = 'products' and public.is_manager());
+
+create policy product_images_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'products' and public.is_manager());
+
+-- listing the bucket through the API (reading a single photo by its address needs no policy)
+create policy product_images_read on storage.objects for select to authenticated
+  using (bucket_id = 'products');
+
+-- ---------------------------------------------------------------------------
 -- seed.sql
 -- ---------------------------------------------------------------------------
 -- Starter data: the Only Truth general-trade range (from ONLY_TRUTH_SKU_List-_GT.xlsx, Dec 2026)
@@ -590,8 +616,8 @@ insert into public.products (sku, name, short_name, category, pack_size, mrp, pt
   ('RM-MMS-25P', 'Magic Masala Roasted Makhana 25g Pouch', 'Magic Masala', 'Roasted Makhana', '25 g pouch', 50, 31.67, 5, 50, '#c77700', 120),
   ('RM-MNT-25P', 'Mint Masti Roasted Makhana 25g Pouch', 'Mint Masti', 'Roasted Makhana', '25 g pouch', 50, 31.67, 5, 50, '#1f8a70', 130),
   ('RM-HSP-25P', 'Himalayan Salt & Black Pepper Roasted Makhana 25g Pouch', 'Salt & Pepper', 'Roasted Makhana', '25 g pouch', 50, 31.67, 5, 50, '#24476b', 140),
-  ('CH-MLT-150', 'Multigrain Chilla 150g', 'Multigrain', 'Chilla', '150 g', 99, 59.40, 5, 40, '#8a6d1f', 150),
-  ('CH-OAT-150', 'Oats Chilla 150g', 'Oats', 'Chilla', '150 g', 99, 59.40, 5, 40, '#a0522d', 160)
+  ('CH-MLT-150', 'Multigrain Cheela 150g', 'Multigrain', 'Cheela', '150 g', 99, 59.40, 5, 40, '#8a6d1f', 150),
+  ('CH-OAT-150', 'Oats Cheela 150g', 'Oats', 'Cheela', '150 g', 99, 59.40, 5, 40, '#a0522d', 160)
 on conflict (sku) do nothing;
 
 insert into public.distributors (name, city) values

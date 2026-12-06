@@ -9,6 +9,10 @@ export const REP_EMAIL_DOMAIN = process.env.EXPO_PUBLIC_REP_EMAIL_DOMAIN ?? 'rep
 export const LOCATION_TASK = 'otf-background-location';
 export const PHOTO_BUCKET = 'photos';
 
+/** Public address of a product photo (the "products" bucket is public). */
+export const productImageUrl = (path: string | null | undefined) =>
+  path && SUPABASE_URL ? `${SUPABASE_URL.trim().replace(/\/+$/, '')}/storage/v1/object/public/products/${path.split('/').map(encodeURIComponent).join('/')}` : null;
+
 export const NO_ORDER_REASONS = [
   'Stock still available',
   'Owner not present',

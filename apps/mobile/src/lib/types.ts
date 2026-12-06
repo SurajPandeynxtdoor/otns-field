@@ -30,6 +30,8 @@ export interface Product {
   color: string;
   active: boolean;
   sort: number;
+  /** file in the public "products" photo bucket, or null for the drawn pack */
+  image_path: string | null;
 }
 
 export interface Beat {

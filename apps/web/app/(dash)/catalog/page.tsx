@@ -1,10 +1,12 @@
 import { ActionForm } from "@/components/action-form";
+import { PhotoUpload } from "@/components/photo-upload";
 import { PageHead } from "@/components/ui";
 import { requireManager } from "@/lib/auth";
+import { productImageUrl } from "@/lib/images";
 
 import { saveProduct } from "../actions";
 
-type P = { id: string; sku: string; name: string; short_name: string; category: string; pack_size: string; mrp: number; ptr: number; gst_rate: number; case_size: number; color: string; active: boolean; sort: number };
+type P = { id: string; sku: string; name: string; short_name: string; category: string; pack_size: string; mrp: number; ptr: number; gst_rate: number; case_size: number; color: string; active: boolean; sort: number; image_path: string | null };
 
 function ProductFields({ p }: { p?: P }) {
   const margin = p && p.mrp ? Math.round((1 - (p.ptr * (1 + p.gst_rate / 100)) / p.mrp) * 100) : null;
@@ -72,12 +74,15 @@ export default async function Catalog() {
   const list = (data ?? []) as P[];
   return (
     <>
-      <PageHead title="Catalog and prices" sub="PTR is the price to retailer before GST. Changes reach every rep's phone at their next sync. Orders already placed keep their old prices." />
+      <PageHead title="Catalog and prices" sub="PTR is the price to retailer before GST. Changes and photos reach every rep's phone at their next sync. Orders already placed keep their old prices. Photos are shrunk to 800 px before upload." />
       <div className="space-y-3">
         {list.map((p) => (
-          <ActionForm key={p.id} action={saveProduct} className={`card flex flex-wrap items-end gap-3 ${p.active ? "" : "opacity-60"}`}>
-            <ProductFields p={p} />
-          </ActionForm>
+          <div key={p.id} className={`card flex flex-col gap-3 lg:flex-row lg:items-start ${p.active ? "" : "opacity-60"}`}>
+            <PhotoUpload productId={p.id} sku={p.sku} name={p.name} url={productImageUrl(p.image_path)} />
+            <ActionForm action={saveProduct} className="flex flex-1 flex-wrap items-end gap-3">
+              <ProductFields p={p} />
+            </ActionForm>
+          </div>
         ))}
         <section className="card">
           <h2 className="mb-3 font-extrabold">Add a product</h2>

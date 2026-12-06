@@ -186,3 +186,39 @@ export async function saveSettings(_: Result, f: FormData): Promise<Result> {
   if (error) return { error: error.message };
   return done("Settings saved. Reps pick them up at their next sync.", "/team");
 }
+
+// ---------- product photos ----------
+const PHOTO_BUCKET = "products";
+
+export async function setProductImage(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const id = s(f, "id");
+  const sku = s(f, "sku").replace(/[^A-Za-z0-9-]/g, "") || "product";
+  const photo = f.get("photo");
+  if (!(photo instanceof File) || !photo.size) return { error: "No photo received" };
+  if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) return { error: "Use a JPG, PNG or WebP image" };
+  if (photo.size > 3 * 1024 * 1024) return { error: "Photo is over 3 MB" };
+
+  const { data: current } = await db.from("products").select("image_path").eq("id", id).maybeSingle();
+  // a new file name each time, so phones and browsers don't keep showing the old photo
+  const path = `${sku}-${Date.now()}.${photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : "jpg"}`;
+  const { error } = await db.storage.from(PHOTO_BUCKET).upload(path, photo, { contentType: photo.type, cacheControl: "31536000", upsert: false });
+  if (error) return { error: error.message };
+  const { error: e2 } = await db.from("products").update({ image_path: path, updated_at: new Date().toISOString() }).eq("id", id);
+  if (e2) {
+    await db.storage.from(PHOTO_BUCKET).remove([path]);
+    return { error: e2.message };
+  }
+  if (current?.image_path) await db.storage.from(PHOTO_BUCKET).remove([current.image_path]);
+  return done("Photo saved. Reps see it at their next sync.", "/catalog");
+}
+
+export async function removeProductImage(_: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const id = s(f, "id");
+  const { data: current } = await db.from("products").select("image_path").eq("id", id).maybeSingle();
+  const { error } = await db.from("products").update({ image_path: null, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) return { error: error.message };
+  if (current?.image_path) await db.storage.from(PHOTO_BUCKET).remove([current.image_path]);
+  return done("Photo removed", "/catalog");
+}

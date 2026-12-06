@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
+import { Image } from 'expo-image';
 import { File, Paths } from 'expo-file-system';
 import * as Location from 'expo-location';
 import { Alert } from 'react-native';
 import { create } from 'zustand';
 
-import { PHOTO_BUCKET } from './config';
+import { PHOTO_BUCKET, productImageUrl } from './config';
 import { haversineM, istDate, orderTotals } from './format';
 import { bufferPings, currentPosition, ensureLocationPermission, flushPings, startTracking, stopTracking, toPing } from './location';
 import { supabase } from './supabase';
@@ -281,6 +282,9 @@ export const useApp = create<State>((set, get) => {
         orders: [...localOrders, ...serverOrders],
         lastSync: new Date().toISOString(),
       });
+      // download product photos now, so the catalog shows them later without signal
+      const urls = get().products.map((p) => productImageUrl(p.image_path)).filter((u): u is string => !!u);
+      if (urls.length) Image.prefetch(urls, 'disk').catch(() => {});
     },
 
     async startDay() {

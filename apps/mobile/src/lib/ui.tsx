@@ -1,4 +1,6 @@
+import { Image } from 'expo-image';
 import { ReactNode } from 'react';
+import { productImageUrl } from './config';
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
 
 export const C = {
@@ -117,6 +119,22 @@ export function Pouch({ color, label, size = 44 }: { color: string; label: strin
         ) : null}
       </View>
     </View>
+  );
+}
+
+/** The product's real photo when one has been uploaded, otherwise the drawn pack. Cached on the phone. */
+export function ProductImage({ path, color, label, size = 44 }: { path: string | null | undefined; color: string; label: string; size?: number }) {
+  const uri = productImageUrl(path);
+  if (!uri) return <Pouch color={color} label={label} size={size} />;
+  return (
+    <Image
+      source={{ uri }}
+      style={{ width: size, height: size * 1.2, borderRadius: 6, backgroundColor: '#fff' }}
+      contentFit="contain"
+      cachePolicy="memory-disk"
+      transition={150}
+      accessibilityLabel={label}
+    />
   );
 }
 

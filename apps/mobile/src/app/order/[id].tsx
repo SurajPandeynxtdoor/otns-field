@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { inr, orderTotals } from '@/lib/format';
 import { activeVisit, useApp } from '@/lib/store';
 import type { Product } from '@/lib/types';
-import { Button, C, Pouch, T } from '@/lib/ui';
+import { Button, C, ProductImage, T } from '@/lib/ui';
 
 export default function OrderPunch() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -48,7 +48,7 @@ export default function OrderPunch() {
 
   const row = ({ item: p }: { item: Product }) => (
     <View style={s.line}>
-      <Pouch color={p.color} label={p.short_name} />
+      <ProductImage path={p.image_path} color={p.color} label={p.short_name} />
       <View style={{ flex: 1 }}>
         <Text style={[T.b, { fontSize: 15 }]} numberOfLines={2}>
           {p.name}

@@ -3,7 +3,7 @@ import { FlatList, Text, TextInput, View } from 'react-native';
 
 import { inr } from '@/lib/format';
 import { useApp } from '@/lib/store';
-import { C, Pill, Pouch, T } from '@/lib/ui';
+import { C, Pill, ProductImage, T } from '@/lib/ui';
 
 export default function Catalog() {
   const products = useApp((s) => s.products);
@@ -29,7 +29,7 @@ export default function Catalog() {
         return (
           <View style={{ flex: 1, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 12, gap: 6 }}>
             <View style={{ alignItems: 'center' }}>
-              <Pouch color={p.color} label={p.short_name} size={80} />
+              <ProductImage path={p.image_path} color={p.color} label={p.short_name} size={80} />
             </View>
             <Text style={[T.b, { fontSize: 14 }]} numberOfLines={2}>
               {p.name}

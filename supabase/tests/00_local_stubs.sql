@@ -7,4 +7,4 @@ create table storage.objects(id uuid primary key default gen_random_uuid(), buck
 alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name,'/') $$;
 grant usage on schema auth, storage to authenticated; grant execute on function auth.uid() to authenticated;
-grant select,insert on storage.objects to authenticated;
+grant select,insert,update,delete on storage.objects to authenticated;
