@@ -45,15 +45,19 @@ export interface Beat {
 export interface Retailer {
   id: string;
   name: string;
-  owner_name: string;
-  phone: string;
+  owner_name: string | null;
+  phone: string | null;
   outlet_type: string;
   beat_id: string;
-  address: string;
-  pincode: string;
+  address: string | null;
+  pincode: string | null;
   gstin: string | null;
-  lat: number;
-  lng: number;
+  /** null for imported outlets until a rep's first check-in saves the location */
+  lat: number | null;
+  lng: number | null;
+  outlet_code?: string | null;
+  area?: string | null;
+  zone?: string | null;
   status: RetailerStatus;
   photo_path: string | null;
   created_by: string | null;

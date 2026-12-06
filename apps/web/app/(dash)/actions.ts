@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 
 import { requireManager } from "@/lib/auth";
 import { type Cell, planImport } from "@/lib/catalog-import";
+import { fetchAll } from "@/lib/fetch-all";
+import { type ExistingOutlet, type OutletValues, planOutletImport } from "@/lib/outlet-import";
 import { ORDER_STATUSES } from "@/lib/format";
 import { repEmail, supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -264,4 +266,91 @@ export async function importProducts(rowsJson: string): Promise<Result> {
   if (skipped) parts.push(`${skipped} skipped with problems`);
   if (failed) parts.push(`${failed} failed to update`);
   return done(`Import done: ${parts.join(", ")}. Reps get the changes at their next sync.`, "/catalog");
+}
+
+// ---------- outlet import from a spreadsheet ----------
+/**
+ * Saves an outlet-list upload. Like the catalog import, the plan is worked out again here
+ * against the live data. Creates missing distributors and routes (beats), gives a route to
+ * the matching rep if it has none, then adds or updates outlets (matched by outlet code).
+ * Imported outlets are approved straight away; outlets not in the file are left alone.
+ */
+export async function importOutlets(rowsJson: string): Promise<Result> {
+  const { db } = await requireManager();
+  let rows: Cell[][];
+  try {
+    rows = JSON.parse(rowsJson);
+    if (!Array.isArray(rows) || rows.length > 20000) throw new Error();
+  } catch {
+    return { error: "Couldn't read the uploaded rows (max 20,000)." };
+  }
+  const [outlets, beats, reps, dists] = await Promise.all([
+    fetchAll<ExistingOutlet>((a, b) => db.from("retailers").select("id, outlet_code, name, phone, beat_id, distributor_id, area, zone, gstin, status").range(a, b)),
+    db.from("beats").select("id, name, rep_id"),
+    db.from("profiles").select("id, name").eq("role", "rep").eq("active", true),
+    db.from("distributors").select("id, name, code"),
+  ]);
+  const plan = planOutletImport(rows, { outlets, beats: beats.data ?? [], reps: reps.data ?? [], distributors: dists.data ?? [] });
+  if (plan.error) return { error: plan.error };
+
+  // 1. distributors
+  const distId = new Map(plan.distributors.filter((d) => d.id).map((d) => [d.key, d.id!]));
+  const newDists = plan.distributors.filter((d) => !d.id);
+  if (newDists.length) {
+    const { data, error } = await db.from("distributors").insert(newDists.map((d) => ({ name: d.name, code: d.code }))).select("id, code, name");
+    if (error) return { error: `Couldn't add distributors: ${error.message}` };
+    for (const d of newDists) {
+      const made = data?.find((x) => (d.code ? x.code === d.code : x.name === d.name));
+      if (made) distId.set(d.key, made.id);
+    }
+  }
+  // 2. routes (beats)
+  const beatId = new Map(plan.beats.filter((b) => b.id).map((b) => [b.name.toLowerCase().replace(/[^a-z0-9]/g, ""), b.id!]));
+  const newBeats = plan.beats.filter((b) => !b.id);
+  if (newBeats.length) {
+    const { data, error } = await db.from("beats").insert(newBeats.map((b) => ({ name: b.name, rep_id: b.repId, days: [] }))).select("id, name");
+    if (error) return { error: `Couldn't add routes: ${error.message}` };
+    for (const b of data ?? []) beatId.set(b.name.toLowerCase().replace(/[^a-z0-9]/g, ""), b.id);
+  }
+  for (const b of plan.beats.filter((x) => x.id && x.assignRep && x.repId)) await db.from("beats").update({ rep_id: b.repId }).eq("id", b.id!);
+
+  // 3. outlets
+  const toRow = (v: OutletValues) => {
+    const { route, distKey, ...rest } = v;
+    return { ...rest, beat_id: beatId.get(route.toLowerCase().replace(/[^a-z0-9]/g, ""))!, distributor_id: distKey ? distId.get(distKey) ?? null : null };
+  };
+  const news = plan.rows.filter((r) => r.kind === "new");
+  let added = 0;
+  let failed = 0;
+  for (let i = 0; i < news.length; i += 500) {
+    const chunk = news.slice(i, i + 500).map((r) => ({ ...toRow(r.values!), status: "active" }));
+    const { error } = await db.from("retailers").insert(chunk);
+    if (!error) {
+      added += chunk.length;
+      continue;
+    }
+    for (const one of chunk) {
+      // one bad row shouldn't stop the rest
+      const { error: e1 } = await db.from("retailers").insert(one);
+      if (e1) failed++;
+      else added++;
+    }
+  }
+  let updated = 0;
+  for (const r of plan.rows.filter((x) => x.kind === "update")) {
+    const { error } = await db.from("retailers").update(toRow(r.values!)).eq("id", r.id!);
+    if (error) failed++;
+    else updated++;
+  }
+
+  const skipped = plan.rows.filter((r) => r.kind === "error").length;
+  const parts = [`${added} outlets added`, `${updated} updated`];
+  if (newDists.length) parts.push(`${newDists.length} new distributor${newDists.length > 1 ? "s" : ""}`);
+  if (newBeats.length) parts.push(`${newBeats.length} new route${newBeats.length > 1 ? "s" : ""}`);
+  if (skipped) parts.push(`${skipped} skipped with problems`);
+  if (failed) parts.push(`${failed} failed to save`);
+  const tips: string[] = [];
+  if (newBeats.length) tips.push("set which weekdays each new route runs on the Beats page");
+  if (plan.unknownSalesmen.length) tips.push(`add ${plan.unknownSalesmen.length} salesm${plan.unknownSalesmen.length > 1 ? "en" : "an"} on Team, then give them their routes on Beats`);
+  return done(`Import done: ${parts.join(", ")}.${tips.length ? " Next: " + tips.join("; ") + "." : ""}`, "/outlets");
 }

@@ -9,7 +9,8 @@ export type MapOutlet = { id: string; name: string; lat: number; lng: number; co
 export type MapTrail = { id: string; name: string; color: string; points: [number, number][] };
 
 /** OpenStreetMap with rep GPS trails and outlet dots. Loaded only in the browser (see map-loader.tsx). */
-export default function RouteMap({ outlets, trails, height = 440 }: { outlets: MapOutlet[]; trails: MapTrail[]; height?: number }) {
+export default function RouteMap({ outlets: all, trails, height = 440 }: { outlets: MapOutlet[]; trails: MapTrail[]; height?: number }) {
+  const outlets = all.filter((o) => Number.isFinite(o.lat) && Number.isFinite(o.lng) && (o.lat !== 0 || o.lng !== 0));
   const pts: [number, number][] = [...outlets.map((o) => [o.lat, o.lng] as [number, number]), ...trails.flatMap((t) => t.points)];
   if (!pts.length) return <div className="grid place-items-center rounded-xl bg-bg text-sm text-muted" style={{ height }}>No locations yet</div>;
   const lats = pts.map((p) => p[0]);

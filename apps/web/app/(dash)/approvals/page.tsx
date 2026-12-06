@@ -44,10 +44,10 @@ export default async function Approvals() {
                   )}
                 </div>
                 <p className="text-sm">
-                  {r.owner_name} · {r.phone}
+                  {[r.owner_name, r.phone].filter(Boolean).join(" · ") || "No owner or phone"}
                 </p>
                 <p className="text-sm">
-                  {r.address}, {r.pincode}
+                  {[r.address, r.area, r.pincode].filter(Boolean).join(", ") || "No address"}
                 </p>
                 <p className="text-xs text-muted">
                   {r.gstin ? `GSTIN ${r.gstin} · ` : ""}Added by {r.creator?.name ?? "rep"}, {day(r.created_at)} {time(r.created_at)} ·{" "}

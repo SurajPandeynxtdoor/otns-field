@@ -55,7 +55,7 @@ export default async function RepDay({ params, searchParams }: { params: Promise
         <RouteMap
           height={420}
           trails={pts.length ? [{ id: rep.id, name: rep.name.split(" ")[0], color: "#c8295f", points: pts }] : []}
-          outlets={vs.filter((v) => v.retailers).map((v, i) => ({ id: v.id, name: `${i + 1}. ${v.retailers!.name}`, lat: Number(v.retailers!.lat), lng: Number(v.retailers!.lng), color: v.outcome === "order" ? "#1f6b4f" : "#6b5d63", flag: v.outside_geofence || v.mocked }))}
+          outlets={vs.filter((v) => v.retailers && v.retailers.lat != null).map((v, i) => ({ id: v.id, name: `${i + 1}. ${v.retailers!.name}`, lat: Number(v.retailers!.lat), lng: Number(v.retailers!.lng), color: v.outcome === "order" ? "#1f6b4f" : "#6b5d63", flag: v.outside_geofence || v.mocked }))}
         />
       </section>
       <section className="card mt-4 overflow-x-auto">

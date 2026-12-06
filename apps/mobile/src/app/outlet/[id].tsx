@@ -29,7 +29,8 @@ export default function Outlet() {
     setBusy(true);
     try {
       const v = await st.checkIn(o.id);
-      if (v?.outside_geofence) Alert.alert('Outside the outlet area', `You are about ${v.distance_m} m from where this outlet was saved. The visit is recorded and flagged for your manager.`);
+      if (v && o.lat == null) Alert.alert('Location saved', 'This outlet had no saved location, so your check-in has saved it. Future check-ins are measured from here.');
+      else if (v?.outside_geofence) Alert.alert('Outside the outlet area', `You are about ${v.distance_m} m from where this outlet was saved. The visit is recorded and flagged for your manager.`);
       if (v?.mocked) Alert.alert('Fake GPS detected', 'Your phone reported a mock location. This visit is flagged for your manager.');
     } finally {
       setBusy(false);
@@ -52,17 +53,23 @@ export default function Outlet() {
         <Card>
           <Text style={T.h2}>{o.name}</Text>
           <Text style={[T.sm, { marginTop: 2 }]}>
-            {o.owner_name} · {o.outlet_type} · {beat?.name ?? ''}
+            {[o.owner_name, o.outlet_type, beat?.name, o.outlet_code].filter(Boolean).join(' · ')}
           </Text>
-          <Text style={[T.p, { marginTop: 10 }]}>
-            {o.address}, {o.pincode}
-          </Text>
-          <Pressable onPress={() => Linking.openURL(`tel:${o.phone}`)} hitSlop={8}>
-            <Text style={{ color: C.brand, fontWeight: '800', marginTop: 6 }}>Call {o.phone}</Text>
-          </Pressable>
-          <Pressable onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}`)} hitSlop={8}>
-            <Text style={{ color: C.brand, fontWeight: '800', marginTop: 6 }}>Directions</Text>
-          </Pressable>
+          {o.address || o.pincode || o.area ? (
+            <Text style={[T.p, { marginTop: 10 }]}>{[o.address, o.area, o.pincode].filter(Boolean).join(', ')}</Text>
+          ) : null}
+          {o.phone ? (
+            <Pressable onPress={() => Linking.openURL(`tel:${o.phone}`)} hitSlop={8}>
+              <Text style={{ color: C.brand, fontWeight: '800', marginTop: 6 }}>Call {o.phone}</Text>
+            </Pressable>
+          ) : null}
+          {o.lat != null && o.lng != null ? (
+            <Pressable onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}`)} hitSlop={8}>
+              <Text style={{ color: C.brand, fontWeight: '800', marginTop: 6 }}>Directions</Text>
+            </Pressable>
+          ) : (
+            <Text style={[T.sm, { marginTop: 6 }]}>Location not saved yet: your first check-in here will save it.</Text>
+          )}
           {o.gstin ? <Text style={[T.sm, { marginTop: 6 }]}>GSTIN {o.gstin}</Text> : null}
           <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {last ? (

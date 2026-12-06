@@ -254,7 +254,7 @@ export const useApp = create<State>((set, get) => {
       for (const r of [retailers, att, visits, orders, products, beats]) if (r.error) throw r.error;
 
       const s = get();
-      const serverRetailers = (retailers.data ?? []).map((r) => ({ ...r, lat: num(r.lat), lng: num(r.lng) })) as Retailer[];
+      const serverRetailers = (retailers.data ?? []).map((r) => ({ ...r, lat: r.lat == null ? null : num(r.lat), lng: r.lng == null ? null : num(r.lng) })) as Retailer[];
       const localOnly = s.retailers.filter((r) => r._local && !serverRetailers.some((x) => x.id === r.id));
       const serverOrders: Order[] = (orders.data ?? []).map((o) => ({
         id: o.id,
@@ -347,7 +347,9 @@ export const useApp = create<State>((set, get) => {
       }
       const lat = Number(pos.coords.latitude.toFixed(6));
       const lng = Number(pos.coords.longitude.toFixed(6));
-      const d = Math.round(haversineM(lat, lng, r.lat, r.lng));
+      // an outlet with no saved location (imported from a list) gets this check-in as its location
+      const pinned = r.lat == null || r.lng == null;
+      const d = pinned ? 0 : Math.round(haversineM(lat, lng, r.lat!, r.lng!));
       const v: Visit = {
         id: randomUUID(),
         rep_id: s.me.id,
@@ -367,6 +369,7 @@ export const useApp = create<State>((set, get) => {
         order_id: null,
       };
       await bufferPings([toPing(pos, 'checkin')]);
+      if (pinned) set({ retailers: get().retailers.map((x) => (x.id === r.id ? { ...x, lat, lng } : x)) });
       saveVisit(v);
       return v;
     },

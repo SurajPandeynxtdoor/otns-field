@@ -109,7 +109,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             </div>
           </div>
           <RouteMap
-            outlets={outlets.map((o) => {
+            outlets={outlets.filter((o) => o.lat != null && o.lng != null).map((o) => {
               const v = visitedColor.get(o.id);
               return { id: o.id, name: o.name, lat: Number(o.lat), lng: Number(o.lng), color: v?.color, flag: v?.flag, label: v?.label };
             })}

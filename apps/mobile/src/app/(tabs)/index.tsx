@@ -186,7 +186,7 @@ function OutletRow({ o, v, i, here, orderTotal, last }: { o: Retailer; v?: Visit
           {o.name}
         </Text>
         <Text style={T.sm} numberOfLines={1}>
-          {o.outlet_type} · {o.owner_name}
+          {[o.outlet_type, o.owner_name, o.area].filter(Boolean).join(' · ')}
         </Text>
       </View>
       {pill}
