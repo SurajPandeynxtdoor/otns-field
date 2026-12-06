@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireManager } from "@/lib/auth";
+import { type Cell, planImport } from "@/lib/catalog-import";
 import { ORDER_STATUSES } from "@/lib/format";
 import { repEmail, supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -221,4 +222,46 @@ export async function removeProductImage(_: Result, f: FormData): Promise<Result
   if (error) return { error: error.message };
   if (current?.image_path) await db.storage.from(PHOTO_BUCKET).remove([current.image_path]);
   return done("Photo removed", "/catalog");
+}
+
+// ---------- catalog import from a spreadsheet ----------
+/**
+ * Saves a spreadsheet upload. The browser sends the raw rows it read from the file; the plan is
+ * worked out again here against the catalog as it is now, so the preview can't be tampered with
+ * and nothing is lost if someone else edited the catalog meanwhile. Products not in the file are
+ * left alone, and rows with problems are skipped.
+ */
+export async function importProducts(rowsJson: string): Promise<Result> {
+  const { db } = await requireManager();
+  let rows: Cell[][];
+  try {
+    rows = JSON.parse(rowsJson);
+    if (!Array.isArray(rows) || rows.length > 5000) throw new Error();
+  } catch {
+    return { error: "Couldn't read the uploaded rows (max 5,000)." };
+  }
+  const { data: existing, error: e1 } = await db.from("products").select("id, sku, name, short_name, category, pack_size, mrp, ptr, gst_rate, case_size, active, sort");
+  if (e1) return { error: e1.message };
+  const plan = planImport(rows, (existing ?? []).map((p) => ({ ...p, mrp: Number(p.mrp), ptr: Number(p.ptr), gst_rate: Number(p.gst_rate) })));
+  if (plan.error) return { error: plan.error };
+
+  const now = new Date().toISOString();
+  const inserts = plan.rows.filter((r) => r.kind === "new").map((r) => ({ ...r.values!, updated_at: now }));
+  const updates = plan.rows.filter((r) => r.kind === "update");
+  if (inserts.length) {
+    const { error } = await db.from("products").insert(inserts);
+    if (error) return { error: error.code === "23505" ? "A SKU in the file already exists. Refresh the page and upload again." : error.message };
+  }
+  let failed = 0;
+  for (const r of updates) {
+    const values: Partial<typeof r.values> = { ...r.values! };
+    delete values.sku; // a matched product keeps its SKU
+    const { error } = await db.from("products").update({ ...values, updated_at: now }).eq("id", r.id!);
+    if (error) failed++;
+  }
+  const skipped = plan.rows.filter((r) => r.kind === "error").length;
+  const parts = [`${inserts.length} added`, `${updates.length - failed} updated`];
+  if (skipped) parts.push(`${skipped} skipped with problems`);
+  if (failed) parts.push(`${failed} failed to update`);
+  return done(`Import done: ${parts.join(", ")}. Reps get the changes at their next sync.`, "/catalog");
 }

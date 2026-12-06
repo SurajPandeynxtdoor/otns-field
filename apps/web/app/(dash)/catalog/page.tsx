@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/action-form";
+import { CatalogImport } from "@/components/catalog-import";
 import { PhotoUpload } from "@/components/photo-upload";
 import { PageHead } from "@/components/ui";
 import { requireManager } from "@/lib/auth";
@@ -75,6 +76,7 @@ export default async function Catalog() {
   return (
     <>
       <PageHead title="Catalog and prices" sub="PTR is the price to retailer before GST. Changes and photos reach every rep's phone at their next sync. Orders already placed keep their old prices. Photos are shrunk to 800 px before upload." />
+      <CatalogImport existing={list.map((p) => ({ id: p.id, sku: p.sku, name: p.name, short_name: p.short_name, category: p.category, pack_size: p.pack_size, mrp: Number(p.mrp), ptr: Number(p.ptr), gst_rate: Number(p.gst_rate), case_size: p.case_size, active: p.active, sort: p.sort }))} />
       <div className="space-y-3">
         {list.map((p) => (
           <div key={p.id} className={`card flex flex-col gap-3 lg:flex-row lg:items-start ${p.active ? "" : "opacity-60"}`}>
