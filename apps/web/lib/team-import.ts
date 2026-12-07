@@ -118,9 +118,10 @@ export type RepValues = {
   active: boolean;
   distKey: string | null;
   routes: string[];
+  sameAs?: number; // extra row for a salesman already listed on this row: only adds a distributor's routes
 };
 export type PlannedDist = { key: string; id?: string; code: string | null; name: string };
-export type PlannedRoute = { name: string; id?: string; fromRep: string | null; toLine: number };
+export type PlannedRoute = { name: string; id?: string; fromRep: string | null; toLine: number; distKey: string | null };
 export type RepPlan = { rows: Planned<RepValues>[]; distributors: PlannedDist[]; routes: PlannedRoute[]; error?: string };
 
 type RField = "name" | "phone" | "pin" | "dist_code" | "dist_name" | "route" | "active";
@@ -146,7 +147,7 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
   const repName = new Map(ctx.people.map((p) => [p.id, p.name]));
   const dists = new Map<string, PlannedDist>();
   const routes = new Map<string, PlannedRoute>();
-  const seenPhones = new Set<string>();
+  const firstRow = new Map<string, { line: number; name: string; ok: boolean }>(); // mobile → first row
   const out: Planned<RepValues>[] = [];
 
   rows.slice(headerIndex + 1).forEach((row, i) => {
@@ -160,8 +161,9 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
     const phone = phone10(rawPhone);
     if (!name) problems.push("no name");
     if (!phone) problems.push(rawPhone ? `mobile "${rawPhone}" isn't a valid 10-digit number (it's their login)` : "no mobile number (it's their login)");
-    if (phone && seenPhones.has(phone)) problems.push(`mobile ${phone} appears twice in the file`);
-    if (phone) seenPhones.add(phone);
+    // The same salesman on several rows = one row per distributor (town) he works for.
+    const first = phone ? firstRow.get(phone) : undefined;
+    if (first && !first.ok) problems.push(`row ${first.line} for this mobile has problems; fix that row first`);
     const match = phone ? byPhone.get(phone) : undefined;
     if (match && match.role !== "rep") problems.push(`mobile ${phone} belongs to a dashboard account (${match.name})`);
 
@@ -192,16 +194,30 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
     for (const r of routeNames) {
       const k = key(r);
       if (routes.has(k)) {
-        if (routes.get(k)!.toLine !== line) warnings.push(`route ${r} is also given to the salesman on row ${routes.get(k)!.toLine}; that row wins`);
+        if (routes.get(k)!.toLine !== (first ? first.line : line)) warnings.push(`route ${r} is also given to the salesman on row ${routes.get(k)!.toLine}; that row wins`);
         continue;
       }
       const b = beatByName.get(k);
-      routes.set(k, { name: b?.name ?? r, id: b?.id, fromRep: b?.rep_id && b.rep_id !== match?.id ? repName.get(b.rep_id) ?? "another rep" : null, toLine: line });
+      routes.set(k, { name: b?.name ?? r, id: b?.id, fromRep: b?.rep_id && b.rep_id !== match?.id ? repName.get(b.rep_id) ?? "another rep" : null, toLine: first ? first.line : line, distKey });
       if (b?.rep_id && b.rep_id !== match?.id) warnings.push(`route ${b.name} moves from ${repName.get(b.rep_id) ?? "another rep"}`);
     }
 
     const values: RepValues = { name, phone: phone ?? "", pin, active: yesNo(get(row, "active") as Cell) ?? match?.active ?? true, distKey, routes: routeNames };
+    if (phone && !first) firstRow.set(phone, { line, name, ok: !problems.length });
     if (problems.length) return out.push({ line, kind: "error", problems, warnings, label });
+    if (first) {
+      // extra distributor row: name, PIN and on/off come from the first row
+      if (name && key(name) !== key(first.name)) warnings.push(`name differs from row ${first.line}; "${first.name}" is used`);
+      if (pin) warnings.push(`PIN ignored here; set it on row ${first.line}`);
+      const dist = distKey ? dists.get(distKey) : undefined;
+      const mine = routeNames.filter((r) => {
+        const b = beatByName.get(key(r));
+        return routes.get(key(r))?.toLine === first.line && (!b || !match || b.rep_id !== match.id);
+      });
+      if (!routeNames.length) warnings.push("no Route given, so this row adds nothing");
+      const changes = routeNames.length ? [`${dist ? dist.name : "no distributor"}: routes ${routeNames.join(", ")}${mine.length ? "" : " (already his)"}`] : [];
+      return out.push({ line, kind: mine.length || (routeNames.length && dist) ? "update" : "same", id: match?.id, values: { ...values, name: first.name, sameAs: first.line }, changes, warnings, label: `${first.name} (more)` });
+    }
     if (!match) return out.push({ line, kind: "new", values, warnings, changes: [pin ? "PIN from file" : "PIN will be generated"], label });
     const changes: string[] = [];
     if (match.name !== name) changes.push(`name: ${match.name} → ${name}`);

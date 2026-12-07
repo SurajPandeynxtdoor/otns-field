@@ -21,12 +21,19 @@ export async function GET(req: Request) {
       const [reps, dists, beats] = await Promise.all([
         db.from("profiles").select("id, name, phone, distributor_id, active").eq("role", "rep").order("name"),
         db.from("distributors").select("id, name, code"),
-        db.from("beats").select("name, rep_id").order("name"),
+        db.from("beats").select("name, rep_id, distributor_id").order("name"),
       ]);
-      rows = (reps.data ?? []).map((r) => {
-        const d = (dists.data ?? []).find((x) => x.id === r.distributor_id);
-        const routes = (beats.data ?? []).filter((b) => b.rep_id === r.id).map((b) => b.name);
-        return [r.name, r.phone, "", d?.code, d?.name, routes.join("; "), r.active ? "yes" : "no"];
+      // one row per salesman per distributor: main distributor first, then each other
+      // distributor whose routes he runs (the upload reads repeated rows the same way)
+      const dist = (id: string | null) => (dists.data ?? []).find((x) => x.id === id);
+      rows = (reps.data ?? []).flatMap((r) => {
+        const mine = (beats.data ?? []).filter((b) => b.rep_id === r.id);
+        const groups = new Map<string | null, string[]>([[r.distributor_id, []]]);
+        for (const b of mine) {
+          const dk = b.distributor_id ?? r.distributor_id;
+          groups.set(dk, [...(groups.get(dk) ?? []), b.name]);
+        }
+        return [...groups].map(([dk, routes]) => [r.name, r.phone, "", dist(dk)?.code, dist(dk)?.name, routes.join("; "), r.active ? "yes" : "no"]);
       });
     }
   }

@@ -45,7 +45,11 @@ export async function decideRetailer(_: Result, f: FormData): Promise<Result> {
 
 export async function moveOutlet(_: Result, f: FormData): Promise<Result> {
   const { db } = await requireManager();
-  const { error } = await db.from("retailers").update({ beat_id: s(f, "beat_id") }).eq("id", s(f, "id"));
+  // the outlet's distributor follows the new route when that route has one
+  const { data: beat } = await db.from("beats").select("distributor_id").eq("id", s(f, "beat_id")).maybeSingle();
+  const patch: { beat_id: string; distributor_id?: string } = { beat_id: s(f, "beat_id") };
+  if (beat?.distributor_id) patch.distributor_id = beat.distributor_id;
+  const { error } = await db.from("retailers").update(patch).eq("id", s(f, "id"));
   if (error) return { error: error.message };
   return done("Moved", "/outlets");
 }
@@ -69,6 +73,7 @@ export async function saveBeat(_: Result, f: FormData): Promise<Result> {
   const row = {
     name: s(f, "name"),
     rep_id: s(f, "rep_id") || null,
+    distributor_id: s(f, "distributor_id") || null,
     days: f.getAll("days").map(Number).filter((d) => d >= 0 && d <= 6),
     active: f.get("active") !== "off",
   };
@@ -306,15 +311,27 @@ export async function importOutlets(rowsJson: string): Promise<Result> {
       if (made) distId.set(d.key, made.id);
     }
   }
-  // 2. routes (beats)
-  const beatId = new Map(plan.beats.filter((b) => b.id).map((b) => [b.name.toLowerCase().replace(/[^a-z0-9]/g, ""), b.id!]));
+  // 2. routes (beats). A route belongs to the distributor of its first outlet row in the file.
+  const rk = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const routeDist = new Map<string, string>();
+  for (const r of plan.rows) {
+    const v = r.values;
+    if (!v?.route || !v.distKey || routeDist.has(rk(v.route))) continue;
+    const id = distId.get(v.distKey);
+    if (id) routeDist.set(rk(v.route), id);
+  }
+  const beatId = new Map(plan.beats.filter((b) => b.id).map((b) => [rk(b.name), b.id!]));
   const newBeats = plan.beats.filter((b) => !b.id);
   if (newBeats.length) {
-    const { data, error } = await db.from("beats").insert(newBeats.map((b) => ({ name: b.name, rep_id: b.repId, days: [] }))).select("id, name");
+    const { data, error } = await db.from("beats").insert(newBeats.map((b) => ({ name: b.name, rep_id: b.repId, days: [], distributor_id: routeDist.get(rk(b.name)) ?? null }))).select("id, name");
     if (error) return { error: `Couldn't add routes: ${error.message}` };
     for (const b of data ?? []) beatId.set(b.name.toLowerCase().replace(/[^a-z0-9]/g, ""), b.id);
   }
   for (const b of plan.beats.filter((x) => x.id && x.assignRep && x.repId)) await db.from("beats").update({ rep_id: b.repId }).eq("id", b.id!);
+  // existing routes with no distributor yet get the one from the file
+  for (const b of plan.beats.filter((x) => x.id && routeDist.has(rk(x.name)))) {
+    await db.from("beats").update({ distributor_id: routeDist.get(rk(b.name))! }).eq("id", b.id!).is("distributor_id", null);
+  }
 
   // 3. outlets
   const toRow = (v: OutletValues) => {
@@ -424,7 +441,7 @@ export async function importReps(rowsJson: string): Promise<Result> {
   let updated = 0;
   const failures: string[] = [];
 
-  for (const r of plan.rows.filter((x) => x.kind === "new")) {
+  for (const r of plan.rows.filter((x) => x.kind === "new" && !x.values?.sameAs)) {
     const v = r.values!;
     const pin = v.pin ?? String(randomInt(100000, 1000000));
     const { data, error } = await admin.auth.admin.createUser({
@@ -446,7 +463,7 @@ export async function importReps(rowsJson: string): Promise<Result> {
     added++;
   }
 
-  for (const r of plan.rows.filter((x) => x.kind === "update" || x.kind === "same")) {
+  for (const r of plan.rows.filter((x) => (x.kind === "update" || x.kind === "same") && !x.values?.sameAs)) {
     repIdByLine.set(r.line, r.id!);
     if (r.kind === "same") continue;
     const v = r.values!;
@@ -464,18 +481,20 @@ export async function importReps(rowsJson: string): Promise<Result> {
     else updated++;
   }
 
-  // routes → beats
+  // routes → beats; each route also belongs to the distributor on its row
   let routesNew = 0;
   let routesSet = 0;
   for (const rt of plan.routes) {
     const repId = repIdByLine.get(rt.toLine);
     if (!repId) continue;
+    const patch: { rep_id: string; distributor_id?: string } = { rep_id: repId };
+    if (rt.distKey && distId.get(rt.distKey)) patch.distributor_id = distId.get(rt.distKey)!;
     if (rt.id) {
-      const { error } = await db.from("beats").update({ rep_id: repId }).eq("id", rt.id);
+      const { error } = await db.from("beats").update(patch).eq("id", rt.id);
       if (!error) routesSet++;
     } else {
       const existing = (beats.data ?? []).find((b) => k(b.name) === k(rt.name));
-      const { error } = existing ? await db.from("beats").update({ rep_id: repId }).eq("id", existing.id) : await db.from("beats").insert({ name: rt.name, rep_id: repId, days: [] });
+      const { error } = existing ? await db.from("beats").update(patch).eq("id", existing.id) : await db.from("beats").insert({ name: rt.name, days: [], ...patch });
       if (!error) {
         if (existing) routesSet++;
         else routesNew++;

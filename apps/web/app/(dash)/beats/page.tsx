@@ -6,10 +6,11 @@ import { WEEKDAYS } from "@/lib/format";
 
 import { saveBeat } from "../actions";
 
-type Beat = { id: string; name: string; rep_id: string | null; days: number[]; active: boolean };
+type Beat = { id: string; name: string; rep_id: string | null; distributor_id: string | null; days: number[]; active: boolean };
 type Rep = { id: string; name: string };
+type Dist = { id: string; name: string; code: string | null };
 
-function BeatFields({ beat, reps }: { beat?: Beat; reps: Rep[] }) {
+function BeatFields({ beat, reps, dists }: { beat?: Beat; reps: Rep[]; dists: Dist[] }) {
   return (
     <>
       {beat ? <input type="hidden" name="id" value={beat.id} /> : null}
@@ -23,6 +24,15 @@ function BeatFields({ beat, reps }: { beat?: Beat; reps: Rep[] }) {
           <option value="">Unassigned</option>
           {reps.map((r) => (
             <option key={r.id} value={r.id}>{r.name}</option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm">
+        <span className="label">Distributor</span>
+        <select name="distributor_id" defaultValue={beat?.distributor_id ?? ""} className="input">
+          <option value="">Rep&apos;s main distributor</option>
+          {dists.map((d) => (
+            <option key={d.id} value={d.id}>{d.code ? `${d.code} · ${d.name}` : d.name}</option>
           ))}
         </select>
       </label>
@@ -55,11 +65,14 @@ function BeatFields({ beat, reps }: { beat?: Beat; reps: Rep[] }) {
 
 export default async function Beats() {
   const { db } = await requireManager();
-  const [beats, reps, counts] = await Promise.all([
+  const [beats, reps, counts, dists] = await Promise.all([
     db.from("beats").select("*").order("name"),
     db.from("profiles").select("id, name").eq("role", "rep").eq("active", true).order("name"),
     fetchAll<{ beat_id: string }>((a, b) => db.from("retailers").select("beat_id").eq("status", "active").range(a, b)),
+    db.from("distributors").select("id, name, code").order("name"),
   ]);
+  const distList = (dists.data ?? []) as Dist[];
+  const distName = new Map(distList.map((d) => [d.id, d.name]));
   const n = new Map<string, number>();
   for (const r of counts) n.set(r.beat_id, (n.get(r.beat_id) ?? 0) + 1);
   const list = (beats.data ?? []) as Beat[];
@@ -68,11 +81,11 @@ export default async function Beats() {
 
   return (
     <>
-      <PageHead title="Beats" sub="A beat is a route of outlets. Each rep sees the beat scheduled for today first." />
+      <PageHead title="Beats" sub="A beat is a route of outlets. Each rep sees the beat scheduled for today first. A rep can have routes under different distributors; orders from a route go to its distributor." />
       <section className="card mb-4">
         <h2 className="mb-3 font-extrabold">New beat</h2>
         <ActionForm action={saveBeat} className="flex flex-wrap items-end gap-3">
-          <BeatFields reps={repList} />
+          <BeatFields reps={repList} dists={distList} />
         </ActionForm>
       </section>
       <div className="space-y-3">
@@ -80,9 +93,10 @@ export default async function Beats() {
           <section key={b.id} className={`card ${b.active ? "" : "opacity-60"}`}>
             <p className="mb-2 text-sm text-muted">
               {n.get(b.id) ?? 0} approved outlets · {b.rep_id ? repName.get(b.rep_id) ?? "inactive rep" : "no rep"}
+              {b.distributor_id ? ` · ${distName.get(b.distributor_id) ?? "distributor"}` : ""}
             </p>
             <ActionForm action={saveBeat} className="flex flex-wrap items-end gap-3">
-              <BeatFields beat={b} reps={repList} />
+              <BeatFields beat={b} reps={repList} dists={distList} />
             </ActionForm>
           </section>
         ))}

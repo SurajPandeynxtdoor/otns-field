@@ -26,7 +26,7 @@ export default async function Team() {
     db.from("distributors").select("*").order("name"),
     db.from("settings").select("*").maybeSingle(),
   ]);
-  const { data: beatList } = await db.from("beats").select("id, name, rep_id");
+  const { data: beatList } = await db.from("beats").select("id, name, rep_id, distributor_id");
   const distList = (dists.data ?? []) as Dist[];
   const people = reps.data ?? [];
   const repRows = people.filter((p) => p.role === "rep");
@@ -44,7 +44,7 @@ export default async function Team() {
         const ctx = {
           people: people.map((p) => ({ id: p.id, name: p.name, phone: p.phone, role: p.role, distributor_id: p.distributor_id, active: p.active })),
           distributors: distList.map((d) => ({ id: d.id, name: d.name, code: d.code ?? null, city: d.city ?? null, phone: d.phone ?? null, gstin: d.gstin ?? null, active: d.active ?? true })),
-          beats: beatList ?? [],
+          beats: (beatList ?? []).map((b) => ({ id: b.id, name: b.name, rep_id: b.rep_id })),
         };
         return (
           <details className="mb-4" open={!people.some((p) => p.role === "rep")}>
@@ -94,8 +94,15 @@ export default async function Team() {
                   <div className="flex min-h-10 items-center">{r.phone ?? "—"}</div>
                 </div>
                 <label className="text-sm">
-                  <span className="label">Distributor</span>
+                  <span className="label">Main distributor</span>
                   <DistSelect list={distList} value={r.distributor_id} />
+                  {(() => {
+                    // distributors he also works for, through his routes
+                    const others = [...new Set((beatList ?? []).filter((b) => b.rep_id === r.id && b.distributor_id && b.distributor_id !== r.distributor_id).map((b) => b.distributor_id!))]
+                      .map((id) => distList.find((d) => d.id === id)?.name)
+                      .filter(Boolean);
+                    return others.length ? <span className="mt-1 block max-w-48 text-xs text-muted">Also via routes: {others.join(", ")}</span> : null;
+                  })()}
                 </label>
                 <label className="text-sm">
                   <span className="label">New PIN</span>

@@ -56,7 +56,8 @@ const COPY: Record<Kind, { title: string; body: React.ReactNode; button: string 
       <>
         Columns: <b>Salesman</b> (name), <b>Mobile</b> (their login), and optionally <b>PIN</b> (6 digits), <b>DistCode/DistName</b>, <b>Route</b> (several separated by ; or ,) and{" "}
         <b>Active</b>. New salesmen get a login; if there&apos;s no PIN, one is generated and shown once after the import. Existing salesmen are matched by mobile and their PIN only
-        changes if the file gives one. Each route listed is given to that salesman (new routes are created).
+        changes if the file gives one. Each route listed is given to that salesman (new routes are created). <b>Works for several distributors or towns?</b> Repeat his
+        row once per distributor, each with that distributor&apos;s routes; the first row&apos;s distributor is his main one.
       </>
     ),
     button: "Upload salesman list",

@@ -24,6 +24,7 @@ Field-force app for **Only Truth No Secrets** (NXT Door Retail Pvt Ltd): rep att
 - Catalog import: upload an .xlsx/.csv (your GT SKU sheet works as is) to add products or update prices, with a preview before saving; download the catalog as a CSV template
 - Outlet import: upload your outlet list (Area, Zone, DistCode, DistName, Outlet code, Route, Salesman, Mobile number, GST) to add/update outlets, create routes and distributors; imported outlets get their GPS location from the first check-in
 - Team uploads: distributor list (DistCode, DistName, City, Phone, GSTIN) and salesman list (Salesman, Mobile, PIN, DistCode/DistName, Route); new salesmen get logins, missing PINs are generated and shown once
+- One salesman, several distributors/towns: each route (beat) belongs to a distributor, and orders go to the outlet's distributor, else its route's. In the salesman upload, repeat a salesman's row once per distributor with that distributor's routes
 - Dashboard admins: the manager can add any number of admins with full dashboard access (only the manager can manage admins)
 
 **Phase 2 ideas** (not built yet): distributor login and order console, WhatsApp order confirmations, invoices, Tally/ERP sync, targets and incentives, schemes.
