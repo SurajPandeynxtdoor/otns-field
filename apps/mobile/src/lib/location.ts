@@ -82,13 +82,12 @@ export async function ensureLocationPermission(background: boolean): Promise<boo
   await new Promise<void>((resolve) =>
     Alert.alert(
       'Allow location "all the time"',
-      'Your route is recorded only while you are on duty (between Start day and End day). On the next screen choose "Allow all the time".',
+      'Your route is recorded only while you are on duty (between punch-in and punch-out). On the next screen choose "Allow all the time".',
       [{ text: 'Continue', onPress: () => resolve() }],
     ),
   );
   const bg = await Location.requestBackgroundPermissionsAsync();
   if (bg.status !== 'granted') {
-    Alert.alert('Route tracking is off', 'Attendance and check-ins still work, but your manager will not see your route. You can turn it on later in Settings.');
     return false;
   }
   return true;
@@ -105,7 +104,7 @@ export async function startTracking(intervalSeconds: number) {
     showsBackgroundLocationIndicator: true,
     foregroundService: {
       notificationTitle: 'On duty',
-      notificationBody: 'Only Truth Field is recording your route until you end the day.',
+      notificationBody: 'Only Truth Field is recording your route until you punch out.',
       notificationColor: '#c8295f',
     },
   });

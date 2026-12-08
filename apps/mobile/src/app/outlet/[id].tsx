@@ -129,9 +129,9 @@ export default function Outlet() {
         ) : !att ? (
           <>
             <Card>
-              <Text style={T.p}>Start your day to check in here.</Text>
+              <Text style={T.p}>Punch in to check in here.</Text>
             </Card>
-            <Button title="Start my day" onPress={() => void st.startDay()} />
+            <Button title="Punch in" onPress={() => void st.startDay()} />
           </>
         ) : att.ended_at ? (
           <Card>

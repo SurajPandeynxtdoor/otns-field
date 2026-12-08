@@ -35,3 +35,6 @@ export const STATUS_LABEL: Record<string, string> = {
   pending: "Awaiting approval",
   active: "Approved",
 };
+
+/** Current time in ms (kept out of components so render code stays pure). */
+export const nowMs = () => Date.now();

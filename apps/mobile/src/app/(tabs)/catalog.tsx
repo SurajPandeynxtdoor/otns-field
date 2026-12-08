@@ -4,8 +4,9 @@ import { FlatList, Text, TextInput, View } from 'react-native';
 import { inr } from '@/lib/format';
 import { useApp } from '@/lib/store';
 import { C, Pill, ProductImage, T } from '@/lib/ui';
+import { DutyGate } from '@/lib/duty';
 
-export default function Catalog() {
+function Catalog() {
   const products = useApp((s) => s.products);
   const [q, setQ] = useState('');
   const list = useMemo(() => products.filter((p) => p.active && (!q || `${p.name} ${p.category}`.toLowerCase().includes(q.toLowerCase()))), [products, q]);
@@ -45,5 +46,13 @@ export default function Catalog() {
         );
       }}
     />
+  );
+}
+
+export default function CatalogScreen() {
+  return (
+    <DutyGate>
+      <Catalog />
+    </DutyGate>
   );
 }

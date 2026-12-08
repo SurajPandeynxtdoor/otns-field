@@ -7,11 +7,12 @@ import { shortDate } from '@/lib/format';
 import { currentPosition, ensureLocationPermission } from '@/lib/location';
 import { type NewRetailer, useApp } from '@/lib/store';
 import { Button, C, Card, Chip, Field, Pill, T } from '@/lib/ui';
+import { DutyGate } from '@/lib/duty';
 
 type Form = Omit<NewRetailer, 'lat' | 'lng'>;
 const blank = (beat: string): Form => ({ name: '', owner_name: '', phone: '', outlet_type: OUTLET_TYPES[0], beat_id: beat, address: '', pincode: '', gstin: '' });
 
-export default function AddOutlet() {
+function AddOutlet() {
   const st = useApp();
   const [f, setF] = useState<Form>(() => blank(st.beats[0]?.id ?? ''));
   const [err, setErr] = useState<Partial<Record<keyof Form, string>>>({});
@@ -110,5 +111,13 @@ export default function AddOutlet() {
         ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+export default function AddOutletScreen() {
+  return (
+    <DutyGate>
+      <AddOutlet />
+    </DutyGate>
   );
 }

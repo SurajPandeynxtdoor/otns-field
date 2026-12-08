@@ -4,8 +4,9 @@ import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { inr, istDate, shortDate, time } from '@/lib/format';
 import { useApp } from '@/lib/store';
 import { C, Pill, T } from '@/lib/ui';
+import { DutyGate } from '@/lib/duty';
 
-export default function Orders() {
+function Orders() {
   const st = useApp();
   const [open, setOpen] = useState<string | null>(null);
   const today = st.orders.filter((o) => o.order_date === istDate() && o.status !== 'rejected' && o.status !== 'cancelled').reduce((s, o) => s + o.total, 0);
@@ -50,5 +51,13 @@ export default function Orders() {
         </Pressable>
       )}
     />
+  );
+}
+
+export default function OrdersScreen() {
+  return (
+    <DutyGate afterPunchOut>
+      <Orders />
+    </DutyGate>
   );
 }

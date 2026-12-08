@@ -190,6 +190,8 @@ export const useApp = create<State>((set, get) => {
       if (!sess.session) return;
       set({ syncing: true, syncError: null });
       try {
+        // send GPS points first, so the day's kilometres worked out at punch-out include them
+        await flushPings().catch(() => {});
         for (;;) {
           const q = get().outbox[0];
           if (!q) break;
@@ -290,27 +292,34 @@ export const useApp = create<State>((set, get) => {
     async startDay() {
       const { me, settings } = get();
       if (!me || todayAttendance(get())) return;
-      if (!(await ensureLocationPermission(false))) return;
+      // Punch-in needs location "all the time" (to record the route and count kilometres)
+      // and a GPS fix (where the day started).
+      if (!(await ensureLocationPermission(true))) {
+        Alert.alert('Cannot punch in', 'Allow location "all the time" for Only Truth Field, then punch in again. It is needed to record your route and kilometres.');
+        return;
+      }
       const pos = await currentPosition();
+      if (!pos) {
+        Alert.alert('No GPS fix', 'Could not get your location. Turn on location, step outside or near a window, and punch in again.');
+        return;
+      }
       const row: Attendance = {
         rep_id: me.id,
         work_date: istDate(),
         started_at: new Date().toISOString(),
         ended_at: null,
-        start_lat: pos ? Number(pos.coords.latitude.toFixed(6)) : null,
-        start_lng: pos ? Number(pos.coords.longitude.toFixed(6)) : null,
+        start_lat: Number(pos.coords.latitude.toFixed(6)),
+        start_lng: Number(pos.coords.longitude.toFixed(6)),
         end_lat: null,
         end_lng: null,
       };
       set({ attendance: row });
-      if (pos) await bufferPings([toPing(pos, 'start')]);
+      await bufferPings([toPing(pos, 'start')]);
       enqueue({ kind: 'attendance', row });
-      if (await ensureLocationPermission(true)) {
-        try {
-          await startTracking(settings.ping_interval_s);
-        } catch (e) {
-          Alert.alert('Could not start route tracking', e instanceof Error ? e.message : String(e));
-        }
+      try {
+        await startTracking(settings.ping_interval_s);
+      } catch (e) {
+        Alert.alert('Could not start route tracking', e instanceof Error ? e.message : String(e));
       }
     },
 
@@ -318,13 +327,21 @@ export const useApp = create<State>((set, get) => {
       const att = todayAttendance(get());
       if (!att || att.ended_at) return;
       if (activeVisit(get())) {
-        Alert.alert('Check out first', 'Finish the visit you are checked in at before ending the day.');
+        Alert.alert('Check out first', 'Finish the visit you are checked in at before punching out.');
         return;
       }
+      const sure = await new Promise<boolean>((resolve) =>
+        Alert.alert('Punch out?', 'This ends your day and stops recording your route. You cannot punch in again today.', [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Punch out', style: 'destructive', onPress: () => resolve(true) },
+        ]),
+      );
+      if (!sure) return;
       const pos = await currentPosition().catch(() => null);
       const row: Attendance = {
         ...att,
         ended_at: new Date().toISOString(),
+        km: null,
         end_lat: pos ? Number(pos.coords.latitude.toFixed(6)) : null,
         end_lng: pos ? Number(pos.coords.longitude.toFixed(6)) : null,
       };

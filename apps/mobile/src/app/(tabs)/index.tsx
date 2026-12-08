@@ -70,22 +70,22 @@ export default function Today() {
               <Text style={s.heroP}>
                 Today&apos;s beat: <Text style={{ fontWeight: '800' }}>{todayBeat?.name ?? 'none scheduled'}</Text>
               </Text>
-              <Button title="Start my day" kind="light" busy={busy} onPress={() => run(st.startDay)} style={{ marginTop: 14 }} />
-              <Text style={[s.heroSm, { marginTop: 8 }]}>Marks attendance and starts recording your route.</Text>
+              <Button title="Punch in" kind="light" busy={busy} onPress={() => run(st.startDay)} style={{ marginTop: 14 }} />
+              <Text style={[s.heroSm, { marginTop: 8 }]}>Compulsory before you start work. Marks attendance and records your route until you punch out.</Text>
             </>
           ) : (
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.heroSm}>
-                    {att.ended_at ? 'Day closed' : 'On duty'} · {time(att.started_at)}
+                    {att.ended_at ? 'Punched out' : 'On duty'} · {time(att.started_at)}
                     {att.ended_at ? ` – ${time(att.ended_at)}` : ''}
                   </Text>
                   <Text style={s.heroH}>
                     {done} of {live.length} outlets
                   </Text>
                 </View>
-                {!att.ended_at ? <Button title="End day" kind="light" busy={busy} onPress={() => run(st.endDay)} /> : null}
+                {!att.ended_at ? <Button title="Punch out" kind="light" busy={busy} onPress={() => run(st.endDay)} /> : null}
               </View>
               <View style={s.bar}>
                 <View style={[s.barFill, { width: `${live.length ? Math.round((done / live.length) * 100) : 0}%` }]} />
@@ -94,6 +94,7 @@ export default function Today() {
                 <Stat n={String(myOrders.length)} l="orders" />
                 <Stat n={inr(value)} l="order value" />
                 <Stat n={String(visits.length)} l="visits" />
+                {att.ended_at ? <Stat n={att.km != null ? `${Number(att.km).toFixed(1)} km` : '…'} l={att.km != null ? 'travelled' : 'km after sync'} /> : null}
               </View>
             </>
           )}
@@ -127,7 +128,11 @@ export default function Today() {
           </Pressable>
         ) : null}
 
-        {st.beats.length ? (
+        {!att ? (
+          <Card>
+            <Text style={T.p}>Punch in to see today&apos;s outlets, check in and take orders.</Text>
+          </Card>
+        ) : st.beats.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {st.beats.map((b) => (
               <Chip key={b.id} label={b.id === todayBeat?.id ? `${b.name} · today` : b.name} selected={b.id === beat?.id} onPress={() => setBeatId(b.id)} />
@@ -139,7 +144,7 @@ export default function Today() {
           </Card>
         )}
 
-        {outlets.length ? (
+        {!att ? null : outlets.length ? (
           <View style={s.list}>
             {outlets.map((o, i) => (
               <OutletRow key={o.id} o={o} v={vmap.get(o.id)} i={i} here={act?.retailer_id === o.id} orderTotal={st.orders.find((x) => x.id === vmap.get(o.id)?.order_id)?.total} last={i === outlets.length - 1} />

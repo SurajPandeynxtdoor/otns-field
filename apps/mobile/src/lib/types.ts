@@ -75,6 +75,7 @@ export interface Attendance {
   start_lng: number | null;
   end_lat: number | null;
   end_lng: number | null;
+  km?: number | null; // worked out by the server at punch-out
 }
 
 export interface Visit {

@@ -72,7 +72,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       else if (v.outside_geofence) alerts.push({ kind: "warn", text: <><b>{x.r.name}</b> checked in {v.distance_m} m away from {outletName.get(v.retailer_id) ?? "an outlet"} at {time(v.checkin_at)}</> });
     }
     if (x.tr && x.tr.mocked_count > 0) alerts.push({ kind: "bad", text: <><b>{x.r.name}</b>&apos;s phone reported fake GPS {x.tr.mocked_count} times</> });
-    if (!x.a && date === today && x.beat) alerts.push({ kind: "muted", text: <><b>{x.r.name}</b> hasn&apos;t started the day ({x.beat.name})</> });
+    if (!x.a && date === today && x.beat) alerts.push({ kind: "muted", text: <><b>{x.r.name}</b> hasn&apos;t punched in ({x.beat.name})</> });
   }
   if ((pending.count ?? 0) > 0) alerts.unshift({ kind: "pending", text: <>{pending.count} new outlet{pending.count === 1 ? "" : "s"} waiting. <Link className="font-bold text-brand" href="/approvals">Review</Link></> });
 
@@ -89,7 +89,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       </PageHead>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Reps on field" value={`${onField} / ${rows.length}`} sub={`${started - onField} closed day · ${rows.length - started} not started`} />
+        <Kpi label="Reps on field" value={`${onField} / ${rows.length}`} sub={`${started - onField} punched out · ${rows.length - started} not punched in`} />
         <Kpi label="Outlet visits" value={String(visitsN)} sub={`of ${planned} planned in the day's beats`} />
         <Kpi label="Productive calls" value={visitsN ? `${Math.round((productive / visitsN) * 100)}%` : "—"} sub={`${productive} visits ended in an order`} />
         <Kpi label="Order value" value={inr(value)} sub={`${orders.length} orders · avg ${inr(orders.length ? value / orders.length : 0)}`} />
@@ -160,7 +160,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                   </Link>
                 </td>
                 <td>{x.beat?.name ?? <span className="text-muted">none</span>}</td>
-                <td>{x.a ? `${time(x.a.started_at)}${x.a.ended_at ? " – " + time(x.a.ended_at) : ""}` : <Pill kind="muted">Not started</Pill>}</td>
+                <td>{x.a ? `${time(x.a.started_at)}${x.a.ended_at ? " – " + time(x.a.ended_at) : ""}` : <Pill kind="muted">Not punched in</Pill>}</td>
                 <td className="num">
                   {x.vs.length} / {x.plan}
                 </td>

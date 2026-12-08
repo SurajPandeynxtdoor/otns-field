@@ -102,7 +102,7 @@ You do this once per release. It builds in Expo's cloud; nothing to install exce
    npx eas-cli@latest build -p android --profile preview
    ```
 5. After ~15 minutes you get a link and QR code to an `.apk`. Open it on the rep's phone and install (Android will ask to allow installs from this source).
-6. On the phone: sign in with the rep's mobile + PIN → **Start my day** → allow location **"Allow all the time"** → check in at an outlet → punch an order. Then refresh the dashboard.
+6. On the phone: sign in with the rep's mobile + PIN → **Punch in** → allow location **"Allow all the time"** → check in at an outlet → punch an order. Then refresh the dashboard.
 
 ### Phone settings reps must change (very important on Xiaomi, Redmi, Oppo, Vivo, Realme, Samsung)
 

@@ -8,7 +8,8 @@ Field-force app for **Only Truth No Secrets** (NXT Door Retail Pvt Ltd): rep att
 
 **Rep Android app** (`apps/mobile`, Expo / React Native)
 - Sign in with mobile number + 6-digit PIN
-- Start / end day (attendance) with GPS; route recorded in the background while on duty
+- Punch in / punch out (attendance) with GPS, compulsory before using the app; route recorded in the background while on duty; kilometres for the day worked out at punch-out (jitter and GPS glitches ignored)
+- Daily timeline per salesman on the dashboard (punch-in, travel legs with km, visits and orders, new outlets, GPS gaps, punch-out) and an Attendance report with hours and km (CSV)
 - Today's beat and outlet list; check-in with geofence (default 100 m) and fake-GPS detection
 - Shelf photo, order punch (units or cases, GST totals), or "no order" with a reason
 - Add new outlet with storefront photo and GPS → goes to manager for approval
