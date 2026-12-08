@@ -13,7 +13,8 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://niodfizitumbnuxuumyu.supabase.co",
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_oR1jwr2a8fZ_aVDdML0Jug_qCG0P8FQ",
         "EXPO_PUBLIC_REP_EMAIL_DOMAIN": "rep.onlytruth.app"
-      }
+      },
+      "credentialsSource": "local"
     },
     "production": {
       "android": {
@@ -24,7 +25,8 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://niodfizitumbnuxuumyu.supabase.co",
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_oR1jwr2a8fZ_aVDdML0Jug_qCG0P8FQ",
         "EXPO_PUBLIC_REP_EMAIL_DOMAIN": "rep.onlytruth.app"
-      }
+      },
+      "credentialsSource": "local"
     }
   },
   "submit": {

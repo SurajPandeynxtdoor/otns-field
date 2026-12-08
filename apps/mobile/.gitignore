@@ -44,3 +44,8 @@ example
 
 # secrets
 .env
+
+# app signing key (written by the Build app workflow from GitHub secrets)
+credentials.json
+credentials/
+*.jks

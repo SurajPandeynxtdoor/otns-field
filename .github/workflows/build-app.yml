@@ -1,0 +1,87 @@
+# Builds the Android app (APK) on Expo's servers. Run it from GitHub: Actions → Build app →
+# Run workflow. This run's log shows a link to the build; the APK (with a QR code to install it)
+# is there, and under expo.dev → the project → Builds, when Expo has finished (10-30 min).
+#
+# Needs three repository secrets (Settings → Secrets and variables → Actions):
+#   EXPO_TOKEN                  access token from expo.dev → Account settings → Access tokens
+#   ANDROID_KEYSTORE_BASE64     the app's signing key (keep a private backup: updates must use it)
+#   ANDROID_KEYSTORE_PASSWORD   its password
+name: Build app
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "preview = APK to install on phones; production = Play Store bundle"
+        type: choice
+        options: [preview, production]
+        default: preview
+
+permissions:
+  contents: write # the first run saves the Expo project id into app.json
+
+concurrency:
+  group: build-app
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Check secrets
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$EXPO_TOKEN" ] || missing="$missing EXPO_TOKEN"
+          [ -n "$KS" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$KP" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          if [ -n "$missing" ]; then echo "::error::Add these repository secrets first:$missing"; exit 1; fi
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      - name: Link the Expo project (first run only)
+        run: |
+          if ! grep -q '"projectId"' app.json; then
+            eas init --non-interactive --force
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app.json
+            git commit -m "Link the Expo project (saved by the Build app workflow)"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p credentials
+          echo "$KS" | base64 -d > credentials/android.jks
+          node -e 'require("fs").writeFileSync("credentials.json", JSON.stringify({ android: { keystore: { keystorePath: "credentials/android.jks", keystorePassword: process.env.KP, keyAlias: "otns", keyPassword: process.env.KP } } }))'
+
+      - name: Build on Expo
+        run: eas build --platform android --profile "${{ inputs.profile }}" --non-interactive --no-wait
+
+      - name: Clean up
+        if: always()
+        run: rm -rf credentials credentials.json

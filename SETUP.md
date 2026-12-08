@@ -88,21 +88,21 @@ Add these four, then deploy:
 
 ## 3. Build the Android app (Expo EAS)
 
-You do this once per release. It builds in Expo's cloud; nothing to install except Node.
+You do this once per release. It builds in Expo's cloud, started from GitHub, so you don't need to install anything.
 
-1. Install Node.js 22 LTS from <https://nodejs.org>.
-2. Create a free account at <https://expo.dev>.
-3. Open `apps/mobile/eas.json` and replace the `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` values in **both** `preview` and `production` with your Project URL and **Publishable key**. (It's designed to be public; the database's security rules protect the data. Never put the Secret key here.)
-4. In a terminal:
-   ```bash
-   cd apps/mobile
-   npm install
-   npx eas-cli@latest login
-   npx eas-cli@latest init          # links the project to your Expo account, first time only
-   npx eas-cli@latest build -p android --profile preview
-   ```
-5. After ~15 minutes you get a link and QR code to an `.apk`. Open it on the rep's phone and install (Android will ask to allow installs from this source).
-6. On the phone: sign in with the rep's mobile + PIN → **Punch in** → allow location **"Allow all the time"** → check in at an outlet → punch an order. Then refresh the dashboard.
+**One-time setup** (already done for this project):
+- `apps/mobile/eas.json` has your Supabase **Project URL** and **Publishable key** (designed to be public; never put the Secret key there).
+- GitHub → the repo → **Settings → Secrets and variables → Actions** has three secrets: `EXPO_TOKEN` (expo.dev → Account settings → Access tokens), `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` (the app's signing key; keep your private backup of it, because every update must be signed with the same key or phones refuse to install it).
+
+**Each build:**
+1. GitHub → the repo → **Actions** → **Build app** → **Run workflow** → keep `preview` → **Run workflow**.
+2. Wait for the green tick (about 3 minutes; the first run also links the app to your Expo account). Its log shows a link to the build on expo.dev.
+3. Expo then builds the app (10–30 minutes). Open expo.dev → the **otns-field** project → **Builds** → the newest build.
+
+(Without GitHub: in a terminal, `cd apps/mobile`, `npm install`, `npx eas-cli@latest login`, then `npx eas-cli@latest build -p android --profile preview`. It needs the signing key as `credentials.json` + `credentials/android.jks`, which the workflow shows how to write.)
+
+4. The build page has a link and QR code to an `.apk`. Open it on the rep's phone and install (Android will ask to allow installs from this source).
+5. On the phone: sign in with the rep's mobile + PIN → **Punch in** → allow location **"Allow all the time"** → check in at an outlet → punch an order. Then refresh the dashboard.
 
 ### Phone settings reps must change (very important on Xiaomi, Redmi, Oppo, Vivo, Realme, Samsung)
 
@@ -133,7 +133,7 @@ Google requires a **background-location declaration** for this app: a short vide
 
 - **Database changes:** a new file appears in `supabase/migrations/`. Run **only that new file** in the SQL Editor (not `setup.sql`, which is for brand-new projects).
 - **Dashboard:** push to GitHub; Vercel or Netlify redeploys automatically.
-- **App:** change `version` in `apps/mobile/app.json`, then build again (step 3.4) and share the new APK.
+- **App:** change `version` in `apps/mobile/app.json`, then build again (section 3) and share the new APK.
 
 ## Running on your laptop (optional)
 
