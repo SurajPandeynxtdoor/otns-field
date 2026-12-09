@@ -94,9 +94,17 @@ export async function ensureLocationPermission(background: boolean): Promise<boo
 }
 
 export async function startTracking(intervalSeconds: number) {
-  if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false)) return;
+  if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false)) {
+    // Already running. Phones updated from an older app version may still be tracking with the
+    // old battery-saving setting (accurate to only ~100 m): restart those with the new one.
+    const opts = await TaskManager.getTaskOptionsAsync<{ accuracy?: number }>(LOCATION_TASK).catch(() => null);
+    if (opts?.accuracy === Location.Accuracy.High) return;
+    await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => {});
+  }
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-    accuracy: Location.Accuracy.Balanced,
+    // High = real GPS (about 5-20 m outdoors). "Balanced" used Wi-Fi/mobile towers and was often
+    // only accurate to ~100 m, so many points were thrown away when counting kilometres.
+    accuracy: Location.Accuracy.High,
     timeInterval: Math.max(30, intervalSeconds) * 1000,
     distanceInterval: 50,
     deferredUpdatesInterval: Math.max(30, intervalSeconds) * 1000,
