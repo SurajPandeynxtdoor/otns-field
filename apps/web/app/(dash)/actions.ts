@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireManager } from "@/lib/auth";
+import { requireManager, requireStaff } from "@/lib/auth";
 import { type Cell, planImport } from "@/lib/catalog-import";
 import { fetchAll } from "@/lib/fetch-all";
 import { type ExistingOutlet, type OutletValues, planOutletImport } from "@/lib/outlet-import";
@@ -34,7 +34,7 @@ export async function signOut() {
 
 // ---------- outlets ----------
 export async function decideRetailer(_: Result, f: FormData): Promise<Result> {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const id = s(f, "id");
   const decision = s(f, "decision");
   if (decision !== "active" && decision !== "rejected") return { error: "Unknown decision" };
@@ -56,7 +56,7 @@ export async function moveOutlet(_: Result, f: FormData): Promise<Result> {
 
 // ---------- orders ----------
 export async function setOrderStatus(_: Result, f: FormData): Promise<Result> {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const status = s(f, "status");
   if (!(ORDER_STATUSES as readonly string[]).includes(status)) return { error: "Unknown status" };
   const ids = f.getAll("id").map(String).filter(Boolean);
@@ -148,7 +148,14 @@ export async function updateRep(_: Result, f: FormData): Promise<Result> {
   if (secret && isRep && !PIN.test(secret)) return { error: "PIN must be 6 digits" };
   if (secret && !isRep && secret.length < 8) return { error: "Password must be at least 8 characters" };
 
-  const { error } = await db.from("profiles").update({ name: s(f, "name"), distributor_id: isRep ? s(f, "distributor_id") || null : null, active }).eq("id", id);
+  const patch: Record<string, unknown> = { name: s(f, "name"), distributor_id: isRep ? s(f, "distributor_id") || null : null, active };
+  if (isRep) {
+    const reportsTo = s(f, "reports_to") || null;
+    if (reportsTo === id) return { error: "A rep can't report to himself" };
+    patch.team_lead = f.get("team_lead") === "on";
+    patch.reports_to = reportsTo;
+  }
+  const { error } = await db.from("profiles").update(patch).eq("id", id);
   if (error) return { error: error.message };
   const admin = supabaseAdmin();
   const upd: { password?: string; ban_duration?: string } = { ban_duration: active ? "none" : "876000h" };
@@ -418,7 +425,7 @@ export async function importReps(rowsJson: string): Promise<Result> {
   const rows = parseRows(rowsJson, 2000);
   if (!rows) return { error: "Couldn't read the uploaded rows (max 2,000)." };
   const [people, dists, beats] = await Promise.all([
-    db.from("profiles").select("id, name, phone, role, distributor_id, active"),
+    db.from("profiles").select("id, name, phone, role, distributor_id, active, team_lead, reports_to"),
     db.from("distributors").select("id, name, code, city, phone, gstin, active"),
     db.from("beats").select("id, name, rep_id"),
   ]);
@@ -479,6 +486,25 @@ export async function importReps(rowsJson: string): Promise<Result> {
     const { error: e2 } = await admin.auth.admin.updateUserById(r.id!, auth);
     if (e2) failures.push(`${v.name}: ${e2.message}`);
     else updated++;
+  }
+
+  // sales managers and who reports to whom (needs everyone's id, so after the logins exist)
+  const idByPhone = new Map((people.data ?? []).filter((p) => p.phone).map((p) => [p.phone as string, p.id]));
+  for (const r of plan.rows) if (r.values && repIdByLine.has(r.line)) idByPhone.set(r.values.phone, repIdByLine.get(r.line)!);
+  for (const r of plan.rows.filter((x) => x.kind !== "error" && x.values && !x.values.sameAs && repIdByLine.has(x.line))) {
+    const v = r.values!;
+    const patch: { team_lead?: boolean; reports_to?: string | null } = {};
+    if (v.lead !== null) patch.team_lead = v.lead;
+    if (plan.makeLeads.includes(v.phone)) patch.team_lead = true;
+    if (v.reportsTo !== null) patch.reports_to = v.reportsTo ? idByPhone.get(v.reportsTo) ?? null : null;
+    if (Object.keys(patch).length) {
+      const { error } = await db.from("profiles").update(patch).eq("id", repIdByLine.get(r.line)!);
+      if (error) failures.push(`${v.name}: ${error.message}`);
+    }
+  }
+  for (const ph of plan.makeLeads) {
+    if (plan.rows.some((r) => r.values?.phone === ph && repIdByLine.has(r.line))) continue; // done above
+    if (idByPhone.get(ph)) await db.from("profiles").update({ team_lead: true }).eq("id", idByPhone.get(ph)!);
   }
 
   // routes → beats; each route also belongs to the distributor on its row

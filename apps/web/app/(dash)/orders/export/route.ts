@@ -1,9 +1,9 @@
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { loadOrders, parseFilters } from "@/lib/orders-query";
 
 // One row per product line, ready to send to a distributor or open in Excel.
 export async function GET(req: Request) {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const f = parseFilters(sp);
   const orders = await loadOrders(db, f);

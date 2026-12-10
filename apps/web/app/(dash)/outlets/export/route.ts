@@ -1,11 +1,11 @@
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { fetchAll } from "@/lib/fetch-all";
 
 // All outlets in the layout the outlet importer reads (your outlet-addition format first,
 // then optional extra columns). With ?template=1 it's just the headings.
 // With ?dist=<distributor id> only that distributor's outlets; ?dist=none = outlets with no distributor.
 export async function GET(req: Request) {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const params = new URL(req.url).searchParams;
   const template = params.get("template") === "1";
   const dist = params.get("dist") ?? "";

@@ -9,7 +9,7 @@ export default async function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-brand p-4">
       <Suspense>
-        <LoginForm needsSetup={s.kind !== "done"} />
+        <LoginForm needsSetup={s.kind !== "done"} repDomain={process.env.REP_EMAIL_DOMAIN || "rep.onlytruth.app"} />
       </Suspense>
     </main>
   );

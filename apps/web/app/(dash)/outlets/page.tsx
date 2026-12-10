@@ -1,7 +1,7 @@
 import { ActionForm } from "@/components/action-form";
 import { OutletImport } from "@/components/outlet-import";
 import { PageHead, Pill } from "@/components/ui";
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { fetchAll } from "@/lib/fetch-all";
 import { day } from "@/lib/format";
 import type { ExistingOutlet } from "@/lib/outlet-import";
@@ -11,7 +11,7 @@ import { decideRetailer, moveOutlet } from "../actions";
 type Row = { id: string; name: string; outlet_code: string | null; area: string | null; zone: string | null; owner_name: string | null; phone: string | null; outlet_type: string; beat_id: string; address: string | null; pincode: string | null; status: string; created_at: string; lat: number | null; lng: number | null };
 
 export default async function Outlets({ searchParams }: { searchParams: Promise<{ q?: string; beat?: string; status?: string; dist?: string }> }) {
-  const { db } = await requireManager();
+  const { db, scope } = await requireStaff();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   const status = sp.status ?? "active";
@@ -39,15 +39,19 @@ export default async function Outlets({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <PageHead title={`${rows.length} outlets`} sub="Search, move outlets between beats, switch an outlet off, or add many at once from your outlet list." />
-      <OutletImport
+      <PageHead
+        title={`${rows.length} outlets`}
+        sub={scope === "all" ? "Search, move outlets between beats, switch an outlet off, or add many at once from your outlet list." : "Your team's outlets. Search, or switch an outlet off."}>
+        {scope === "team" ? <a href="/outlets/export" className="btn">Download (CSV)</a> : null}
+      </PageHead>
+      {scope === "all" ? <OutletImport
         ctx={{
           outlets: all,
           beats: beats.data ?? [],
           reps: (reps.data ?? []).filter((r) => r.role === "rep" && r.active).map((r) => ({ id: r.id, name: r.name })),
           distributors: dists.data ?? [],
         }}
-      />
+      /> : null}
       <form className="card mb-4 flex flex-wrap items-end gap-3" method="get">
         <label className="min-w-56 flex-1 text-sm">
           <span className="label">Search</span>
@@ -122,7 +126,7 @@ export default async function Outlets({ searchParams }: { searchParams: Promise<
                   )}
                 </td>
                 <td>
-                  <ActionForm action={moveOutlet} className="flex flex-wrap gap-2">
+                  {scope === "all" ? <ActionForm action={moveOutlet} className="flex flex-wrap gap-2">
                     <input type="hidden" name="id" value={r.id} />
                     <select name="beat_id" defaultValue={r.beat_id} className="input w-48" aria-label={`Beat for ${r.name}`}>
                       {beatList.map((b) => (
@@ -130,7 +134,7 @@ export default async function Outlets({ searchParams }: { searchParams: Promise<
                       ))}
                     </select>
                     <button className="btn">Move</button>
-                  </ActionForm>
+                  </ActionForm> : <span className="text-sm">{beatList.find((b) => b.id === r.beat_id)?.label ?? "—"}</span>}
                 </td>
                 <td><Pill kind={r.status} /></td>
                 <td>

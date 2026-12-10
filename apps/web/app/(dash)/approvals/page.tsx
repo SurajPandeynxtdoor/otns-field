@@ -1,19 +1,20 @@
 import { ActionForm } from "@/components/action-form";
 import { Empty, PageHead } from "@/components/ui";
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { day, time } from "@/lib/format";
 
 import { decideRetailer } from "../actions";
 
 export default async function Approvals() {
-  const { db } = await requireManager();
+  const { db, me, scope } = await requireStaff();
   const { data } = await db
     .from("retailers")
     .select("*, beats(name), creator:profiles!retailers_created_by_fkey(name)")
     .eq("status", "pending")
     .order("created_at", { ascending: true })
     .limit(200);
-  const list = data ?? [];
+  // a sales manager approves his team's outlets, not his own (the manager does those)
+  const list = (data ?? []).filter((r) => scope === "all" || r.created_by !== me.id);
   const paths = list.map((r) => r.photo_path).filter(Boolean) as string[];
   const signed = paths.length ? (await db.storage.from("photos").createSignedUrls(paths, 3600)).data ?? [] : [];
   const photo = new Map(signed.map((x) => [x.path, x.signedUrl]));

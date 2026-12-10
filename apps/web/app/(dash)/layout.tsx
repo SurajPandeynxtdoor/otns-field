@@ -1,11 +1,13 @@
 import { Nav } from "@/components/nav";
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 
 import { signOut } from "./actions";
 
 export default async function DashLayout({ children }: { children: React.ReactNode }) {
-  const { me, db } = await requireManager();
-  const { count } = await db.from("retailers").select("id", { count: "exact", head: true }).eq("status", "pending");
+  const { me, db, scope } = await requireStaff();
+  let pending = db.from("retailers").select("id", { count: "exact", head: true }).eq("status", "pending");
+  if (scope === "team") pending = pending.neq("created_by", me.id); // his own new outlets wait for the manager
+  const { count } = await pending;
 
   return (
     <div className="min-h-screen">
@@ -15,11 +17,11 @@ export default async function DashLayout({ children }: { children: React.ReactNo
             <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-brand text-sm font-extrabold text-white">OT</span>
             <div className="leading-tight">
               <div className="font-extrabold">Only Truth Field</div>
-              <div className="text-xs text-muted">{me.role === "admin" ? "Dashboard admin" : "Sales manager"}</div>
+              <div className="text-xs text-muted">{me.role === "admin" ? "Dashboard admin" : me.role === "manager" ? "Manager" : "Sales manager · your team"}</div>
             </div>
           </div>
           <div className="order-3 w-full md:order-none md:w-auto md:flex-1">
-            <Nav pending={count ?? 0} />
+            <Nav pending={count ?? 0} scope={scope} />
           </div>
           <form action={signOut} className="ml-auto flex items-center gap-3 text-sm">
             <span className="text-muted">{me.name}</span>

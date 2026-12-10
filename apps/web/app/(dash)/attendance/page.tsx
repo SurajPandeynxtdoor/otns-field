@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { Kpi, PageHead, Pill } from "@/components/ui";
 import { loadAttendance, parseRange } from "@/lib/attendance-report";
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { km1 } from "@/lib/distance";
 import { day, inr, time } from "@/lib/format";
 
@@ -10,7 +10,7 @@ const TONE = { present: "ok", "on duty": "active", "no punch-out": "warn", absen
 const hrs = (h: number | null) => (h == null ? "—" : `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, "0")} m`);
 
 export default async function Attendance({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; rep?: string; show?: string }> }) {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const sp = await searchParams;
   const { from, to, today } = parseRange(sp);
   const repId = sp.rep || undefined;

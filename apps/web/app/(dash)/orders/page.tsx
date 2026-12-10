@@ -1,13 +1,13 @@
 import { ActionForm } from "@/components/action-form";
 import { PageHead, Pill } from "@/components/ui";
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { day, inr, ORDER_STATUSES, STATUS_LABEL, time } from "@/lib/format";
 import { loadOrders, parseFilters } from "@/lib/orders-query";
 
 import { setOrderStatus } from "../actions";
 
 export default async function Orders({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const sp = await searchParams;
   const f = parseFilters(sp);
   const [orders, dists, reps] = await Promise.all([

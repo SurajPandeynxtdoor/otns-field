@@ -5,7 +5,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { DatePicker } from "@/components/date-picker";
 import { RouteMap } from "@/components/map-loader";
 import { Kpi, PageHead, Pill } from "@/components/ui";
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { repColor } from "@/lib/colors";
 import { fetchAll } from "@/lib/fetch-all";
 import { inr, istDate, istWeekday, longDay, time } from "@/lib/format";
@@ -13,7 +13,7 @@ import { inr, istDate, istWeekday, longDay, time } from "@/lib/format";
 type Trail = { rep_id: string; points: [number, number][] | null; last_at: string | null; km: number | null; mocked_count: number; ping_count: number };
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const today = istDate();
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : today;

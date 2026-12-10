@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { DatePicker } from "@/components/date-picker";
 import { RouteMap } from "@/components/map-loader";
 import { Kpi, PageHead, Pill } from "@/components/ui";
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { countedSteps, haversineM, km1, kmBetween, type Ping } from "@/lib/distance";
 import { fetchAll } from "@/lib/fetch-all";
 import { inr, istDate, longDay, nowMs, time } from "@/lib/format";
@@ -39,7 +39,7 @@ const dur = (ms: number) => {
 };
 
 export default async function RepDay({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ date?: string }> }) {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const { id } = await params;
   const sp = await searchParams;
   const today = istDate();

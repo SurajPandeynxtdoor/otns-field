@@ -22,7 +22,7 @@ function DistSelect({ list, value }: { list: Dist[]; value?: string | null }) {
 export default async function Team() {
   const { db, me } = await requireManager();
   const [reps, dists, settings] = await Promise.all([
-    db.from("profiles").select("id, name, phone, role, distributor_id, active").order("active", { ascending: false }).order("name"),
+    db.from("profiles").select("id, name, phone, role, distributor_id, active, team_lead, reports_to").order("active", { ascending: false }).order("name"),
     db.from("distributors").select("*").order("name"),
     db.from("settings").select("*").maybeSingle(),
   ]);
@@ -30,6 +30,9 @@ export default async function Team() {
   const distList = (dists.data ?? []) as Dist[];
   const people = reps.data ?? [];
   const repRows = people.filter((p) => p.role === "rep");
+  const leads = repRows.filter((p) => p.team_lead && p.active);
+  const teamSize = new Map<string, number>();
+  for (const r of repRows) if (r.reports_to && r.active) teamSize.set(r.reports_to, (teamSize.get(r.reports_to) ?? 0) + 1);
   const staff = people.filter((p) => p.role !== "rep");
   // emails of dashboard accounts (reps sign in with their mobile number instead)
   const emails = new Map<string, string>();
@@ -42,7 +45,7 @@ export default async function Team() {
       <PageHead title="Team" sub="Reps sign in to the app with their mobile number and a 6-digit PIN you set here." />
       {(() => {
         const ctx = {
-          people: people.map((p) => ({ id: p.id, name: p.name, phone: p.phone, role: p.role, distributor_id: p.distributor_id, active: p.active })),
+          people: people.map((p) => ({ id: p.id, name: p.name, phone: p.phone, role: p.role, distributor_id: p.distributor_id, active: p.active, team_lead: p.team_lead, reports_to: p.reports_to })),
           distributors: distList.map((d) => ({ id: d.id, name: d.name, code: d.code ?? null, city: d.city ?? null, phone: d.phone ?? null, gstin: d.gstin ?? null, active: d.active ?? true })),
           beats: (beatList ?? []).map((b) => ({ id: b.id, name: b.name, rep_id: b.rep_id })),
         };
@@ -79,7 +82,12 @@ export default async function Team() {
       </section>
 
       <section className="card mb-4 overflow-x-auto">
-        <h2 className="mb-2 font-extrabold">Reps</h2>
+        <h2 className="font-extrabold">Reps</h2>
+        <p className="mb-2 text-sm text-muted">
+          Tick <b>Sales manager</b> for reps who look after a team, then pick them under <b>Reports to</b> for their reps. A sales manager uses the app like any
+          rep, and can also sign in to this dashboard with his mobile number and PIN to see his team&apos;s live map, timelines, attendance, orders and outlets,
+          approve their new outlets and update their orders.
+        </p>
         {repRows.length ? (
           <div className="min-w-[820px] divide-y divide-line">
             {repRows.map((r) => (
@@ -105,8 +113,22 @@ export default async function Team() {
                   })()}
                 </label>
                 <label className="text-sm">
+                  <span className="label">Reports to</span>
+                  <select name="reports_to" defaultValue={r.reports_to ?? ""} className="input w-44">
+                    <option value="">No sales manager</option>
+                    {leads.filter((l) => l.id !== r.id).map((l) => (
+                      <option key={l.id} value={l.id}>{l.name}</option>
+                    ))}
+                    {r.reports_to && !leads.some((l) => l.id === r.reports_to) ? <option value={r.reports_to}>(not a sales manager now)</option> : null}
+                  </select>
+                </label>
+                <label className="text-sm">
                   <span className="label">New PIN</span>
                   <input name="pin" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" placeholder="unchanged" className="input w-28" />
+                </label>
+                <label className="flex min-h-10 items-center gap-2 text-sm font-bold" title="Sales managers also sign in to this dashboard with their mobile and PIN, and see only their team">
+                  <input type="checkbox" name="team_lead" defaultChecked={r.team_lead} className="h-5 w-5 accent-ok" />
+                  Sales manager{r.team_lead ? <span className="font-normal text-muted">({teamSize.get(r.id) ?? 0} reps)</span> : null}
                 </label>
                 <label className="flex min-h-10 items-center gap-2 text-sm font-bold">
                   <input type="checkbox" name="active" defaultChecked={r.active} className="h-5 w-5 accent-ok" />

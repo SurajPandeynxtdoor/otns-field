@@ -1,9 +1,9 @@
 import { loadAttendance, parseRange } from "@/lib/attendance-report";
-import { requireManager } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 
 // Attendance and kilometres as a CSV (for travel allowance, payroll), same filters as the page.
 export async function GET(req: Request) {
-  const { db } = await requireManager();
+  const { db } = await requireStaff();
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const { from, to } = parseRange(sp);
   const rows = await loadAttendance(db, from, to, sp.rep || undefined);

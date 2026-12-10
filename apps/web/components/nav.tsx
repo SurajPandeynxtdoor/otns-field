@@ -4,21 +4,21 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  ["/", "Overview"],
-  ["/approvals", "Approvals"],
-  ["/attendance", "Attendance"],
-  ["/orders", "Orders"],
-  ["/outlets", "Outlets"],
-  ["/beats", "Beats"],
-  ["/catalog", "Catalog"],
-  ["/team", "Team"],
-] as const;
+  ["/", "Overview", true],
+  ["/approvals", "Approvals", true],
+  ["/attendance", "Attendance", true],
+  ["/orders", "Orders", true],
+  ["/outlets", "Outlets", true],
+  ["/beats", "Beats", false],
+  ["/catalog", "Catalog", false],
+  ["/team", "Team", false],
+] as const; // third value: shown to sales managers (who see only their own team)
 
-export function Nav({ pending }: { pending: number }) {
+export function Nav({ pending, scope }: { pending: number; scope: "all" | "team" }) {
   const path = usePathname();
   return (
     <nav className="flex gap-1 overflow-x-auto" aria-label="Sections">
-      {LINKS.map(([href, label]) => {
+      {LINKS.filter(([, , team]) => scope === "all" || team).map(([href, label]) => {
         const on = href === "/" ? path === "/" || path.startsWith("/rep") : path.startsWith(href);
         return (
           <Link
