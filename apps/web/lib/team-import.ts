@@ -18,16 +18,6 @@ function phone10(v: Cell): string | null {
   if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
   return /^[6-9]\d{9}$/.test(d) ? d : null;
 }
-/** yes/no only; anything else is ignored with a warning (so a name in the column doesn't count as "yes"). */
-function strictYesNo(v: Cell, warnings: string[]): boolean | null {
-  if (typeof v === "boolean") return v;
-  const s = text(v).toLowerCase();
-  if (!s) return null;
-  if (/^(yes|y|true|1)$/.test(s)) return true;
-  if (/^(no|n|false|0)$/.test(s)) return false;
-  warnings.push(`"${text(v)}" in the sales manager column isn't yes or no, ignored`);
-  return null;
-}
 const yesNo = (v: Cell): boolean | null => {
   const s = text(v).toLowerCase();
   if (!s) return null;
@@ -118,7 +108,25 @@ export function planDistributorImport(rows: Cell[][], existing: ExistingDistribu
 
 /* ---------------- salesmen (reps) ---------------- */
 
-export type ExistingRep = { id: string; name: string; phone: string | null; role: string; distributor_id: string | null; active: boolean; team_lead?: boolean; reports_to?: string | null };
+export type Tier = "rep" | "sales_manager" | "regional_manager";
+export const TIER_NAME: Record<Tier, string> = { rep: "sales rep", sales_manager: "sales manager", regional_manager: "regional manager" };
+const RANK: Record<Tier, number> = { rep: 0, sales_manager: 1, regional_manager: 2 };
+export type ExistingRep = { id: string; name: string; phone: string | null; role: string; distributor_id: string | null; active: boolean; tier?: string | null; reports_to?: string | null };
+const tierOf = (p?: ExistingRep): Tier => (p?.tier === "sales_manager" || p?.tier === "regional_manager" ? p.tier : "rep");
+
+/** Level column: yes/no (is he a sales manager?) or a name of the level. Anything else is ignored with a warning. */
+function parseTier(v: Cell, warnings: string[]): Tier | null {
+  if (typeof v === "boolean") return v ? "sales_manager" : "rep";
+  const s = text(v).toLowerCase().trim();
+  if (!s) return null;
+  if (/^(yes|y|true|1)$/.test(s)) return "sales_manager";
+  if (/^(no|n|false|0)$/.test(s)) return "rep";
+  if (/regional|zonal|^rm$|^rsm$|^zsm$|^zm$/.test(s)) return "regional_manager";
+  if (/sales manager|^sm$|^asm$|area|team lead|^tl$|manager/.test(s)) return "sales_manager";
+  if (/rep|salesman|sales man|executive|^se$|^dsr$|^so$|officer/.test(s)) return "rep";
+  warnings.push(`level "${text(v)}" not understood (use sales rep, sales manager or regional manager), ignored`);
+  return null;
+}
 export type ExistingBeat = { id: string; name: string; rep_id: string | null };
 export type RepContext = { people: ExistingRep[]; distributors: ExistingDistributor[]; beats: ExistingBeat[] };
 export type RepValues = {
@@ -128,15 +136,15 @@ export type RepValues = {
   active: boolean;
   distKey: string | null;
   routes: string[];
-  lead: boolean | null; // sales manager? null: keep as is
-  reportsTo: string | null; // mobile of his sales manager; "" = none; null: keep as is
+  tier: Tier | null; // level; null: keep as is
+  reportsTo: string | null; // mobile of the person he reports to; "" = nobody; null: keep as is
   sameAs?: number; // extra row for a salesman already listed on this row: only adds a distributor's routes
 };
 export type PlannedDist = { key: string; id?: string; code: string | null; name: string };
 export type PlannedRoute = { name: string; id?: string; fromRep: string | null; toLine: number; distKey: string | null };
-export type RepPlan = { rows: Planned<RepValues>[]; distributors: PlannedDist[]; routes: PlannedRoute[]; makeLeads: string[]; error?: string };
+export type RepPlan = { rows: Planned<RepValues>[]; distributors: PlannedDist[]; routes: PlannedRoute[]; promote: { phone: string; tier: Tier }[]; error?: string };
 
-type RField = "name" | "phone" | "pin" | "dist_code" | "dist_name" | "route" | "active" | "lead" | "reports_to";
+type RField = "name" | "phone" | "pin" | "dist_code" | "dist_name" | "route" | "active" | "tier" | "reports_to";
 const R_ALIASES: Record<RField, string[]> = {
   name: ["salesman", "slaesman", "salesman name", "sales man", "name", "rep", "rep name", "employee name", "dsr", "salesperson", "sales person"],
   phone: ["mobile", "mobile number", "mobile no", "mobile no.", "phone", "phone number", "contact", "contact number", "salesman mobile"],
@@ -145,13 +153,13 @@ const R_ALIASES: Record<RField, string[]> = {
   dist_name: ["distname", "dist name", "distributor", "distributor name", "db name", "dist. name"],
   route: ["route", "routes", "beat", "beats", "route name"],
   active: ["active", "status", "can sign in"],
-  lead: ["is sales manager", "sales manager?", "is team lead", "team lead?", "is manager", "manager?"],
+  tier: ["level", "tier", "designation", "position", "is sales manager", "sales manager?", "is team lead", "team lead?", "is manager", "manager?"],
   reports_to: ["reports to", "reporting to", "reporting manager", "sales manager", "team lead", "manager", "manager mobile", "sales manager mobile", "asm", "asm mobile", "tl mobile", "team lead mobile"],
 };
 
 export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
   const map = headerMap(rows, R_ALIASES, (c) => c.name !== undefined && c.phone !== undefined);
-  if (!map) return { rows: [], distributors: [], routes: [], makeLeads: [], error: "Couldn't find a header row with Salesman (name) and Mobile columns in the first 10 rows." };
+  if (!map) return { rows: [], distributors: [], routes: [], promote: [], error: "Couldn't find a header row with Salesman (name) and Mobile columns in the first 10 rows." };
   const { headerIndex, columns: col } = map;
   const get = (row: Cell[], f: RField) => (col[f] === undefined ? undefined : row[col[f]!]);
   const byPhone = new Map(ctx.people.filter((p) => p.phone).map((p) => [p.phone!, p]));
@@ -219,7 +227,7 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
 
     const rawReports = text(get(row, "reports_to") as Cell);
     if (rawReports) reportsRaw.set(line, rawReports);
-    const values: RepValues = { name, phone: phone ?? "", pin, active: yesNo(get(row, "active") as Cell) ?? match?.active ?? true, distKey, routes: routeNames, lead: strictYesNo(get(row, "lead") as Cell, warnings), reportsTo: null };
+    const values: RepValues = { name, phone: phone ?? "", pin, active: yesNo(get(row, "active") as Cell) ?? match?.active ?? true, distKey, routes: routeNames, tier: parseTier(get(row, "tier") as Cell, warnings), reportsTo: null };
     if (phone && !first) firstRow.set(phone, { line, name, ok: !problems.length });
     if (problems.length) return out.push({ line, kind: "error", problems, warnings, label });
     if (first) {
@@ -235,11 +243,11 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
       const changes = routeNames.length ? [`${dist ? dist.name : "no distributor"}: routes ${routeNames.join(", ")}${mine.length ? "" : " (already his)"}`] : [];
       return out.push({ line, kind: mine.length || (routeNames.length && dist) ? "update" : "same", id: match?.id, values: { ...values, name: first.name, sameAs: first.line }, changes, warnings, label: `${first.name} (more)` });
     }
-    if (!match) return out.push({ line, kind: "new", values, warnings, changes: [pin ? "PIN from file" : "PIN will be generated", ...(values.lead ? ["sales manager"] : [])], label });
+    if (!match) return out.push({ line, kind: "new", values, warnings, changes: [pin ? "PIN from file" : "PIN will be generated", ...(values.tier && values.tier !== "rep" ? [TIER_NAME[values.tier]] : [])], label });
     const changes: string[] = [];
     if (match.name !== name) changes.push(`name: ${match.name} → ${name}`);
     if (match.active !== values.active) changes.push(values.active ? "switched on" : "switched off");
-    if (values.lead !== null && values.lead !== !!match.team_lead) changes.push(values.lead ? "made sales manager" : "no longer sales manager");
+    if (values.tier !== null && values.tier !== tierOf(match)) changes.push(`level: ${TIER_NAME[tierOf(match)]} → ${TIER_NAME[values.tier]}`);
     if (pin) changes.push("new PIN");
     const dist = distKey ? dists.get(distKey) : undefined;
     if (dist && dist.id !== match.distributor_id) changes.push(`distributor → ${dist.name}`);
@@ -254,19 +262,20 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
   const addName = (n: string, p: string) => repsByName.set(key(n), [...(repsByName.get(key(n)) ?? []).filter((x) => x.phone !== p), { phone: p, name: n }]);
   for (const p of ctx.people) if (p.role === "rep" && p.phone) addName(p.name, p.phone);
   for (const r of fileByPhone.values()) addName(r.values!.name, r.values!.phone);
-  const makeLeads = new Set<string>();
+  const promote = new Map<string, Tier>();
+  const tierNow = (phone: string): Tier => promote.get(phone) ?? fileByPhone.get(phone)?.values?.tier ?? tierOf(byPhone.get(phone));
   for (const r of out) {
     const raw = reportsRaw.get(r.line);
     if (!raw || !r.values || r.values.sameAs) continue;
     if (/^(yes|y|true|no|n|false)$/i.test(raw)) {
       // a yes/no in a "Sales manager" column means "is he a sales manager?"
       const yes = /^(yes|y|true)$/i.test(raw);
-      if (r.values.lead === null) {
-        r.values.lead = yes;
-        const cur = !!ctx.people.find((p) => p.phone === r.values!.phone)?.team_lead;
+      if (r.values.tier === null) {
+        r.values.tier = yes ? "sales_manager" : "rep";
+        const cur = tierOf(byPhone.get(r.values.phone));
         if (r.kind === "new" && yes) r.changes = [...(r.changes ?? []), "sales manager"];
-        else if (r.kind !== "error" && r.kind !== "new" && cur !== yes) {
-          r.changes = [...(r.changes ?? []), yes ? "made sales manager" : "no longer sales manager"];
+        else if (r.kind !== "error" && r.kind !== "new" && cur !== r.values.tier) {
+          r.changes = [...(r.changes ?? []), `level: ${TIER_NAME[cur]} → ${TIER_NAME[r.values.tier]}`];
           if (r.kind === "same") r.kind = "update";
         }
       }
@@ -276,7 +285,7 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
       r.values.reportsTo = "";
       const cur = ctx.people.find((p) => p.phone === r.values!.phone)?.reports_to;
       if (cur && r.kind !== "error") {
-        r.changes = [...(r.changes ?? []), "no sales manager"];
+        r.changes = [...(r.changes ?? []), "reports to nobody"];
         if (r.kind === "same") r.kind = "update";
       }
       continue;
@@ -284,7 +293,7 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
     const ph = phone10(raw);
     const hits = ph ? (fileByPhone.has(ph) || byPhone.get(ph)?.role === "rep" ? [{ phone: ph, name: fileByPhone.get(ph)?.values?.name ?? byPhone.get(ph)!.name }] : []) : repsByName.get(key(raw)) ?? [];
     if (hits.length !== 1) {
-      (r.warnings ??= []).push(hits.length ? `"${raw}" matches more than one salesman; use his mobile number. Reports to left unchanged` : `sales manager "${raw}" not found (use his mobile number); Reports to left unchanged`);
+      (r.warnings ??= []).push(hits.length ? `"${raw}" matches more than one salesman; use his mobile number. Reports to left unchanged` : `"${raw}" in Reports to not found (use his mobile number); left unchanged`);
       continue;
     }
     const mgr = hits[0];
@@ -294,12 +303,12 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
     }
     r.values.reportsTo = mgr.phone;
     if (r.kind === "error") continue;
-    const mgrRow = fileByPhone.get(mgr.phone);
-    const mgrExisting = byPhone.get(mgr.phone);
-    const isLead = mgrRow?.values?.lead ?? (mgrExisting?.team_lead ?? false);
-    if (!isLead && !makeLeads.has(mgr.phone)) {
-      makeLeads.add(mgr.phone);
-      (r.warnings ??= []).push(`${mgr.name} will be made a sales manager`);
+    // whoever someone reports to must be a level above: a rep's boss at least a sales manager,
+    // a sales manager's boss a regional manager
+    const need: Tier = tierNow(r.values.phone) === "rep" ? "sales_manager" : "regional_manager";
+    if (RANK[tierNow(mgr.phone)] < RANK[need]) {
+      promote.set(mgr.phone, need);
+      (r.warnings ??= []).push(`${mgr.name} will be made a ${TIER_NAME[need]}`);
     }
     const existing = ctx.people.find((p) => p.phone === r.values!.phone);
     const curPhone = existing?.reports_to ? ctx.people.find((p) => p.id === existing.reports_to)?.phone : null;
@@ -311,5 +320,5 @@ export function planRepImport(rows: Cell[][], ctx: RepContext): RepPlan {
       }
     }
   }
-  return { rows: out, distributors: [...dists.values()], routes: [...routes.values()], makeLeads: [...makeLeads] };
+  return { rows: out, distributors: [...dists.values()], routes: [...routes.values()], promote: [...promote].map(([phone, tier]) => ({ phone, tier })) };
 }

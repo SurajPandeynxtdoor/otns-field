@@ -152,7 +152,8 @@ export async function updateRep(_: Result, f: FormData): Promise<Result> {
   if (isRep) {
     const reportsTo = s(f, "reports_to") || null;
     if (reportsTo === id) return { error: "A rep can't report to himself" };
-    patch.team_lead = f.get("team_lead") === "on";
+    const tier = s(f, "tier");
+    patch.tier = tier === "sales_manager" || tier === "regional_manager" ? tier : "rep";
     patch.reports_to = reportsTo;
   }
   const { error } = await db.from("profiles").update(patch).eq("id", id);
@@ -425,7 +426,7 @@ export async function importReps(rowsJson: string): Promise<Result> {
   const rows = parseRows(rowsJson, 2000);
   if (!rows) return { error: "Couldn't read the uploaded rows (max 2,000)." };
   const [people, dists, beats] = await Promise.all([
-    db.from("profiles").select("id, name, phone, role, distributor_id, active, team_lead, reports_to"),
+    db.from("profiles").select("id, name, phone, role, distributor_id, active, tier, reports_to"),
     db.from("distributors").select("id, name, code, city, phone, gstin, active"),
     db.from("beats").select("id, name, rep_id"),
   ]);
@@ -493,18 +494,19 @@ export async function importReps(rowsJson: string): Promise<Result> {
   for (const r of plan.rows) if (r.values && repIdByLine.has(r.line)) idByPhone.set(r.values.phone, repIdByLine.get(r.line)!);
   for (const r of plan.rows.filter((x) => x.kind !== "error" && x.values && !x.values.sameAs && repIdByLine.has(x.line))) {
     const v = r.values!;
-    const patch: { team_lead?: boolean; reports_to?: string | null } = {};
-    if (v.lead !== null) patch.team_lead = v.lead;
-    if (plan.makeLeads.includes(v.phone)) patch.team_lead = true;
+    const patch: { tier?: string; reports_to?: string | null } = {};
+    if (v.tier !== null) patch.tier = v.tier;
+    const up = plan.promote.find((x) => x.phone === v.phone);
+    if (up) patch.tier = up.tier;
     if (v.reportsTo !== null) patch.reports_to = v.reportsTo ? idByPhone.get(v.reportsTo) ?? null : null;
     if (Object.keys(patch).length) {
       const { error } = await db.from("profiles").update(patch).eq("id", repIdByLine.get(r.line)!);
       if (error) failures.push(`${v.name}: ${error.message}`);
     }
   }
-  for (const ph of plan.makeLeads) {
+  for (const { phone: ph, tier } of plan.promote) {
     if (plan.rows.some((r) => r.values?.phone === ph && repIdByLine.has(r.line))) continue; // done above
-    if (idByPhone.get(ph)) await db.from("profiles").update({ team_lead: true }).eq("id", idByPhone.get(ph)!);
+    if (idByPhone.get(ph)) await db.from("profiles").update({ tier }).eq("id", idByPhone.get(ph)!);
   }
 
   // routes → beats; each route also belongs to the distributor on its row

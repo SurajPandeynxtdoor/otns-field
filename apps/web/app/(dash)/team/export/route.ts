@@ -1,4 +1,5 @@
 import { requireManager } from "@/lib/auth";
+import { TIER_NAME, type Tier } from "@/lib/team-import";
 
 // Distributors or salesmen as a CSV in the layout the Team uploads read.
 // ?kind=distributors|salesmen, and &template=1 for headings only. PINs are never exported.
@@ -16,10 +17,10 @@ export async function GET(req: Request) {
       rows = (data ?? []).map((d) => [d.code, d.name, d.city, d.phone, d.gstin, d.active ? "yes" : "no"]);
     }
   } else {
-    head = ["Salesman", "Mobile", "PIN", "DistCode", "DistName", "Route", "Active", "Is sales manager", "Reports to"];
+    head = ["Salesman", "Mobile", "PIN", "DistCode", "DistName", "Route", "Active", "Level", "Reports to"];
     if (!template) {
       const [reps, dists, beats] = await Promise.all([
-        db.from("profiles").select("id, name, phone, distributor_id, active, team_lead, reports_to").eq("role", "rep").order("name"),
+        db.from("profiles").select("id, name, phone, distributor_id, active, tier, reports_to").eq("role", "rep").order("name"),
         db.from("distributors").select("id, name, code"),
         db.from("beats").select("name, rep_id, distributor_id").order("name"),
       ]);
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
         }
         const boss = (reps.data ?? []).find((x) => x.id === r.reports_to);
         // sales manager and reports-to go on his first row only (repeated rows only add routes)
-        return [...groups].map(([dk, routes], i) => [r.name, r.phone, "", dist(dk)?.code, dist(dk)?.name, routes.join("; "), r.active ? "yes" : "no", i ? "" : r.team_lead ? "yes" : "no", i ? "" : boss?.phone ?? ""]);
+        return [...groups].map(([dk, routes], i) => [r.name, r.phone, "", dist(dk)?.code, dist(dk)?.name, routes.join("; "), r.active ? "yes" : "no", i ? "" : TIER_NAME[(r.tier as Tier) in TIER_NAME ? (r.tier as Tier) : "rep"], i ? "" : boss?.phone ?? ""]);
       });
     }
   }

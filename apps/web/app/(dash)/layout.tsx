@@ -17,7 +17,7 @@ export default async function DashLayout({ children }: { children: React.ReactNo
             <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-brand text-sm font-extrabold text-white">OT</span>
             <div className="leading-tight">
               <div className="font-extrabold">Only Truth Field</div>
-              <div className="text-xs text-muted">{me.role === "admin" ? "Dashboard admin" : me.role === "manager" ? "Manager" : "Sales manager · your team"}</div>
+              <div className="text-xs text-muted">{me.role === "admin" ? "Dashboard admin" : me.role === "manager" ? "Manager" : me.tier === "regional_manager" ? "Regional manager · your region" : "Sales manager · your team"}</div>
             </div>
           </div>
           <div className="order-3 w-full md:order-none md:w-auto md:flex-1">
