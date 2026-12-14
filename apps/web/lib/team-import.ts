@@ -8,11 +8,11 @@ export type { Cell };
 
 const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 const clean = (s: unknown) => (s === null || s === undefined ? "" : String(s).replace(/\s+/g, " ").trim());
-const text = (v: Cell) => (typeof v === "number" ? String(v) : clean(v));
-const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const text = (v: Cell) => (typeof v === "number" ? String(v) : clean(v));
+export const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
-function phone10(v: Cell): string | null {
+export function phone10(v: Cell): string | null {
   let d = text(v).replace(/\D/g, "");
   if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
   if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
@@ -25,7 +25,7 @@ const yesNo = (v: Cell): boolean | null => {
   return !/^(no|n|false|0|off|inactive|left|disabled)$/.test(s);
 };
 
-function headerMap<F extends string>(rows: Cell[][], aliases: Record<F, string[]>, needs: (c: Partial<Record<F, number>>) => boolean) {
+export function headerMap<F extends string>(rows: Cell[][], aliases: Record<F, string[]>, needs: (c: Partial<Record<F, number>>) => boolean) {
   let best: { headerIndex: number; columns: Partial<Record<F, number>>; score: number } | null = null;
   rows.slice(0, 10).forEach((row, i) => {
     const columns: Partial<Record<F, number>> = {};

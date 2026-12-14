@@ -5,6 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { inr, istDate, istWeekday, time } from '@/lib/format';
 import { activeVisit, todayAttendance, todayVisits, useApp } from '@/lib/store';
+import { Progress } from '@/lib/target-ui';
+import { buildTree } from '@/lib/targets';
 import { supabase } from '@/lib/supabase';
 import type { Retailer, Visit } from '@/lib/types';
 import { Button, C, Card, Chip, Pill, T } from '@/lib/ui';
@@ -21,6 +23,12 @@ export default function Today() {
   const wd = istWeekday();
   const todayBeat = st.beats.find((b) => b.days.includes(wd));
   const beat = st.beats.find((b) => b.id === beatId) ?? todayBeat ?? st.beats[0];
+  // this week's target (shown once the app has synced targets and the person has some)
+  const targetNode = useMemo(() => {
+    if (!st.targets || !st.me) return null;
+    const n = buildTree(st.targets.people, st.targets.rows).find((x) => x.person.id === st.me!.id);
+    return n && (n.all.effValueTarget || n.all.casesTarget || n.all.valueAchieved) ? n : null;
+  }, [st.targets, st.me]);
 
   const outlets = useMemo(
     () =>
@@ -124,6 +132,21 @@ export default function Today() {
                 Checked in at <Text style={{ fontWeight: '800' }}>{st.retailers.find((r) => r.id === act.retailer_id)?.name ?? 'outlet'}</Text> since {time(act.checkin_at)}.
               </Text>
               <Text style={[T.sm, { color: C.ok, fontWeight: '800', marginTop: 4 }]}>Tap to punch the order or check out</Text>
+            </Card>
+          </Pressable>
+        ) : null}
+
+        {targetNode ? (
+          <Pressable onPress={() => router.push('/targets')}>
+            <Card style={{ gap: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={T.b}>This week&apos;s target</Text>
+                <Text style={{ color: C.brand, fontWeight: '800' }}>Details</Text>
+              </View>
+              <Progress label="My sales (₹, delivered)" done={targetNode.own.valueAchieved} target={targetNode.own.effValueTarget || null} money />
+              {targetNode.below ? (
+                <Progress label={`Team of ${targetNode.below + 1} (₹)`} done={targetNode.all.valueAchieved} target={targetNode.all.effValueTarget || null} money />
+              ) : null}
             </Card>
           </Pressable>
         ) : null}

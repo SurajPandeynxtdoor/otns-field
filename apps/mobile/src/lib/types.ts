@@ -9,6 +9,8 @@ export interface Profile {
   role: Role;
   distributor_id: string | null;
   active: boolean;
+  tier?: 'rep' | 'sales_manager' | 'regional_manager';
+  reports_to?: string | null;
 }
 
 export interface Settings {

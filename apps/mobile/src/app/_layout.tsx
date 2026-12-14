@@ -54,6 +54,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="outlet/[id]" options={{ title: 'Outlet' }} />
           <Stack.Screen name="order/[id]" options={{ title: 'New order', presentation: 'modal' }} />
+          <Stack.Screen name="targets" options={{ title: 'Targets' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="login" options={{ headerShown: false }} />

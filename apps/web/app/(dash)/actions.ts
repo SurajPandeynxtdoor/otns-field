@@ -8,6 +8,8 @@ import { type Cell, planImport } from "@/lib/catalog-import";
 import { fetchAll } from "@/lib/fetch-all";
 import { type ExistingOutlet, type OutletValues, planOutletImport } from "@/lib/outlet-import";
 import { type ExistingDistributor, planDistributorImport, planRepImport } from "@/lib/team-import";
+import { planTargetImport } from "@/lib/target-import";
+import { weekOf } from "@/lib/targets";
 import { randomInt } from "node:crypto";
 import { ORDER_STATUSES } from "@/lib/format";
 import { repEmail, supabaseAdmin } from "@/lib/supabase/admin";
@@ -537,4 +539,39 @@ export async function importReps(rowsJson: string): Promise<Result> {
   if (failures.length) parts.push(`${failures.length} failed (${failures.slice(0, 3).join("; ")}${failures.length > 3 ? "…" : ""})`);
   const res = done(`Import done: ${parts.join(", ")}.${routesNew ? " Set weekdays for new routes on Beats." : ""}`, "/team");
   return pins.length ? { ...res, pins } : res;
+}
+
+// ---------- weekly targets ----------
+
+/** Saves an uploaded target sheet (see lib/target-import.ts). Manager and admins only. */
+export async function importTargets(rowsJson: string, defaultWeek: string): Promise<Result> {
+  const { db } = await requireManager();
+  const rows = parseRows(rowsJson, 20000);
+  if (!rows) return { error: "Couldn't read the uploaded rows (max 20,000)." };
+  const week = weekOf(/^\d{4}-\d{2}-\d{2}$/.test(defaultWeek) ? defaultWeek : undefined);
+  const [people, products] = await Promise.all([
+    db.from("profiles").select("id, name, phone").eq("role", "rep"),
+    db.from("products").select("id, sku, name, short_name, case_size, ptr"),
+  ]);
+  if (people.error || products.error) return { error: (people.error ?? products.error)!.message };
+  const plan = planTargetImport(rows, { people: people.data ?? [], products: products.data ?? [], existing: [], defaultWeek: week });
+  if (plan.error) return { error: plan.error };
+  const items = plan.rows.filter((r) => r.values).map((r) => r.values!);
+  if (!items.length) return { error: "Nothing to save: every row was skipped." };
+  for (let i = 0; i < items.length; i += 500) {
+    const { error } = await db.rpc("set_targets", { p: items.slice(i, i + 500) });
+    if (error) return { error: error.message };
+  }
+  const skipped = plan.rows.filter((r) => r.kind === "error").length;
+  return done(`Saved ${items.length} target${items.length === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} row${skipped === 1 ? "" : "s"}` : ""}.`, "/targets");
+}
+
+/** Copies last week's targets into this week, for people who have none yet. */
+export async function copyTargets(_prev: Result, f: FormData): Promise<Result> {
+  const { db } = await requireManager();
+  const to = weekOf(s(f, "week") || undefined);
+  const from = weekOf(new Date(new Date(to + "T00:00:00Z").getTime() - 7 * 86400000).toISOString().slice(0, 10));
+  const { data, error } = await db.rpc("copy_targets", { p_from: from, p_to: to, p_replace: false });
+  if (error) return { error: error.message };
+  return done(data ? `Copied ${data} target${data === 1 ? "" : "s"} from the week of ${from}.` : `Nothing copied: no targets in the week of ${from}, or everyone already has targets this week.`, "/targets");
 }

@@ -11,6 +11,7 @@ import { haversineM, istDate, orderTotals } from './format';
 import { bufferPings, currentPosition, ensureLocationPermission, flushPings, startTracking, stopTracking, toPing } from './location';
 import { supabase } from './supabase';
 import type { Attendance, Beat, Op, Order, OrderLine, Product, Profile, QueuedOp, Retailer, Settings, Visit } from './types';
+import { type Person, type ProgressRow, weekOf } from './targets';
 
 /*
  * Offline-first app state.
@@ -33,6 +34,8 @@ interface Data {
   outbox: QueuedOp[];
   failed: QueuedOp[];
   lastSync: string | null;
+  /** This week's targets: own figures, and for managers everyone below them (from target_progress). */
+  targets: { week: string; rows: ProgressRow[]; people: Person[] } | null;
 }
 
 interface State extends Data {
@@ -79,6 +82,7 @@ const EMPTY: Data = {
   outbox: [],
   failed: [],
   lastSync: null,
+  targets: null,
 };
 const DATA_KEYS = Object.keys(EMPTY) as (keyof Data)[];
 
@@ -284,6 +288,18 @@ export const useApp = create<State>((set, get) => {
         orders: [...localOrders, ...serverOrders],
         lastSync: new Date().toISOString(),
       });
+      // this week's targets (a failure here shouldn't stop the rest of the app syncing)
+      try {
+        const week = weekOf(today);
+        const lead = (me.data as Profile).tier === 'sales_manager' || (me.data as Profile).tier === 'regional_manager';
+        const [prog, people] = await Promise.all([
+          supabase.rpc('target_progress', { p_week: week }),
+          lead
+            ? supabase.from('profiles').select('id, name, tier, reports_to, active').eq('role', 'rep')
+            : Promise.resolve({ data: [{ id: uid, name: (me.data as Profile).name, tier: 'rep', reports_to: null, active: true }], error: null }),
+        ]);
+        if (!prog.error && !people.error) set({ targets: { week, rows: (prog.data ?? []) as ProgressRow[], people: (people.data ?? []) as Person[] } });
+      } catch {}
       // download product photos now, so the catalog shows them later without signal
       const urls = get().products.map((p) => productImageUrl(p.image_path)).filter((u): u is string => !!u);
       if (urls.length) Image.prefetch(urls, 'disk').catch(() => {});
