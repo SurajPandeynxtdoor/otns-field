@@ -23,6 +23,9 @@ import { supabaseServer } from "@/lib/supabase/server";
 
 export type Result = { ok?: string; error?: string; pins?: { name: string; phone: string; pin: string }[] } | null;
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+// Marks a login as made by the dashboard. The database switches off any login without it
+// (e.g. if public sign-up were ever turned on). Users can't set app_metadata themselves.
+const INVITED = { otf_invited: true };
 const done = (msg: string, ...paths: string[]): Result => {
   for (const p of paths) revalidatePath(p, "layout");
   return { ok: msg };
@@ -132,6 +135,7 @@ export async function addRep(_: Result, f: FormData): Promise<Result> {
     password: pin,
     email_confirm: true,
     user_metadata: { name, phone, distributor_id },
+    app_metadata: INVITED,
   });
   if (error) return { error: /already/i.test(error.message) ? "A login with this mobile number already exists" : error.message };
   return done(`${name} can now sign in with ${phone} and the PIN you set`, "/team");
@@ -179,7 +183,7 @@ export async function addAdmin(_: Result, f: FormData): Promise<Result> {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter a valid email" };
   if (password.length < 8) return { error: "Starting password must be at least 8 characters" };
   const admin = supabaseAdmin();
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name }, app_metadata: INVITED });
   if (error || !data.user) return { error: /already/i.test(error?.message ?? "") ? "A login with this email already exists" : error?.message ?? "Could not create the login" };
   const { error: e2 } = await admin.from("profiles").update({ role: "admin", name }).eq("id", data.user.id);
   if (e2) return { error: `Login created but could not make it an admin: ${e2.message}` };
@@ -459,6 +463,7 @@ export async function importReps(rowsJson: string): Promise<Result> {
       password: pin,
       email_confirm: true,
       user_metadata: { name: v.name, phone: v.phone, distributor_id: v.distKey ? distId.get(v.distKey) ?? "" : "" },
+      app_metadata: INVITED,
     });
     if (error || !data.user) {
       failures.push(`${v.name}: ${/already/i.test(error?.message ?? "") ? "a login with this mobile already exists" : error?.message}`);

@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   const body = rows.map((r) => [r.date, r.rep, r.phone, r.status, t(r.started_at), t(r.ended_at), r.hours == null ? "" : r.hours.toFixed(2), r.km ?? "", r.visits, r.orders, Math.round(r.value), r.newOutlets]);
   const esc = (v: unknown) => {
     const s = String(v ?? "");
-    const safe = /^[=+\-@]/.test(s) ? "'" + s : s;
+    const safe = typeof v === "string" && /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const csv = "﻿" + [head, ...body].map((r) => r.map(esc).join(",")).join("\r\n");

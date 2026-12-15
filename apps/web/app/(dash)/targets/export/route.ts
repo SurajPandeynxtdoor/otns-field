@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   }
   const esc = (v: unknown) => {
     const s = String(v ?? "");
-    const safe = /^[=+\-@]/.test(s) ? "'" + s : s;
+    const safe = typeof v === "string" && /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const csv = "﻿" + [head, ...body].map((r) => r.map(esc).join(",")).join("\r\n");

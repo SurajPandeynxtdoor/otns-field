@@ -10,7 +10,7 @@ export async function GET(req: Request) {
 
   const esc = (v: unknown) => {
     const s = String(v ?? "");
-    const safe = /^[=+\-@]/.test(s) ? "'" + s : s; // stop Excel treating text as a formula
+    const safe = typeof v === "string" && /^[=+\-@\t\r]/.test(s) ? "'" + s : s; // stop Excel treating text as a formula
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const head = ["Order no", "Date", "Distributor", "Outlet", "Outlet phone", "Address", "Pincode", "GSTIN", "Rep", "Product", "Qty", "PTR", "GST %", "Line value", "Order total", "Status", "Note"];

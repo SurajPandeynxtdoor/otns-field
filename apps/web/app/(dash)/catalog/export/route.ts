@@ -6,7 +6,7 @@ export async function GET() {
   const { data } = await db.from("products").select("*").order("sort").order("name");
   const esc = (v: unknown) => {
     const s = String(v ?? "");
-    const safe = /^[=+\-@]/.test(s) ? "'" + s : s;
+    const safe = typeof v === "string" && /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const head = ["SKU", "Product", "Short label", "Category", "Pack", "MRP", "GST %", "Retailer landing (incl. GST)", "Pcs per case", "Live", "Sort"];

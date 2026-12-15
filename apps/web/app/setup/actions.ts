@@ -27,10 +27,10 @@ export async function createFirstManager(_: SetupResult, f: FormData): Promise<S
   if (state.kind !== "needs-manager") return { error: "Setup is already finished. Sign in instead." };
 
   const admin = supabaseAdmin();
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name }, app_metadata: { otf_invited: true } });
   if (error || !data.user) return { error: /already/i.test(error?.message ?? "") ? "A login with this email already exists. Delete it in Supabase → Authentication → Users, or use another email." : error?.message ?? "Could not create the login" };
 
-  const { error: e2 } = await admin.from("profiles").update({ role: "manager", name, phone: null }).eq("id", data.user.id);
+  const { error: e2 } = await admin.from("profiles").update({ role: "manager", name, phone: null, active: true }).eq("id", data.user.id);
   if (e2) return { error: `Login created but could not make it a manager: ${e2.message}` };
 
   // sign straight in
