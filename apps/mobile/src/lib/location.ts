@@ -4,6 +4,7 @@ import * as TaskManager from 'expo-task-manager';
 import { Alert } from 'react-native';
 
 import { LOCATION_TASK } from './config';
+import { istDate } from './format';
 import { supabase } from './supabase';
 import type { Ping } from './types';
 
@@ -59,9 +60,18 @@ export function toPing(loc: Location.LocationObject, source: Ping['source']): Pi
 }
 
 // Must be defined at module top level, and this module must be imported from the root layout.
+// The working day tracking was started for. If the salesman forgets to punch out, tracking
+// stops by itself once that day is over, even if the app is never opened again.
+const TRACKING_DAY = 'otf-tracking-day';
+
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
   try {
+    const day = await AsyncStorage.getItem(TRACKING_DAY);
+    if (day && day !== istDate()) {
+      await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => {});
+      return;
+    }
     await bufferPings(data.locations.map((l) => toPing(l, 'bg')));
     await flushPings();
   } catch {
@@ -97,16 +107,24 @@ export async function startTracking(intervalSeconds: number) {
   if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false)) {
     // Already running. Phones updated from an older app version may still be tracking with the
     // old battery-saving setting (accurate to only ~100 m): restart those with the new one.
-    const opts = await TaskManager.getTaskOptionsAsync<{ accuracy?: number }>(LOCATION_TASK).catch(() => null);
-    if (opts?.accuracy === Location.Accuracy.High) return;
+    // Also restart those that only sent a point after moving 50 m (no points while standing).
+    const opts = await TaskManager.getTaskOptionsAsync<{ accuracy?: number; distanceInterval?: number }>(LOCATION_TASK).catch(() => null);
+    if (opts?.accuracy === Location.Accuracy.High && opts?.distanceInterval === 0) {
+      await AsyncStorage.setItem(TRACKING_DAY, istDate());
+      return;
+    }
     await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => {});
   }
+  await AsyncStorage.setItem(TRACKING_DAY, istDate());
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {
     // High = real GPS (about 5-20 m outdoors). "Balanced" used Wi-Fi/mobile towers and was often
     // only accurate to ~100 m, so many points were thrown away when counting kilometres.
     accuracy: Location.Accuracy.High,
     timeInterval: Math.max(30, intervalSeconds) * 1000,
-    distanceInterval: 50,
+    // a point every interval even when standing still: a long gap on the dashboard then really
+    // means the phone stopped sending (switched off, battery saver), not that he was at a shop.
+    // The kilometre count ignores the small jitter of standing still.
+    distanceInterval: 0,
     deferredUpdatesInterval: Math.max(30, intervalSeconds) * 1000,
     pausesUpdatesAutomatically: false,
     showsBackgroundLocationIndicator: true,

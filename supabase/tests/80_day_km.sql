@@ -30,3 +30,10 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a'
 select 'manager refresh', refresh_day_km('00000000-0000-0000-0000-00000000000b','2026-01-10') between 5.4 and 5.7 as ok;
 select 'live map km', km between 5.4 and 5.7 as ok from rep_trails('2026-01-10') where rep_id = '00000000-0000-0000-0000-00000000000b';
 reset role;
+-- the punch-in point is stamped just before the punch-in time and still counts
+reset role;
+insert into location_pings (rep_id, recorded_at, lat, lng, accuracy, source) values
+ ('00000000-0000-0000-0000-00000000000b','2026-01-12 03:59:58+00', 18.5, 73.8, 10, 'start'),
+ ('00000000-0000-0000-0000-00000000000b','2026-01-12 05:00:00+00', 18.8, 73.8, 10, 'bg');
+insert into attendance (rep_id, work_date, started_at, ended_at) values ('00000000-0000-0000-0000-00000000000b','2026-01-12','2026-01-12 04:00:00+00','2026-01-12 05:05:00+00')
+returning 'first stretch from the punch-in point counts', km between 33 and 34 as ok;

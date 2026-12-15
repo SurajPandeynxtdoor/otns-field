@@ -72,7 +72,7 @@ export default async function RepDay({ params, searchParams }: { params: Promise
   const end = a ? (a.ended_at ? new Date(a.ended_at).getTime() : Math.min(nowMs(), new Date(to).getTime())) : null;
   const duty = start != null && end != null ? all.filter((p) => {
     const t = new Date(p.recorded_at).getTime();
-    return t >= start && t <= end;
+    return t >= start - 120_000 && t <= end; // the punch-in point is stamped just before punch-in
   }) : [];
   const steps = countedSteps(duty);
   const totalKm = steps.reduce((s, x) => s + x.m, 0) / 1000;
@@ -141,13 +141,16 @@ export default async function RepDay({ params, searchParams }: { params: Promise
       ),
     });
   }
-  // stretches where the phone sent no location but the rep had clearly moved (phone off, no signal)
+  // stretches where the phone sent no location (switched off, no signal, battery saver). The app
+  // sends a point every couple of minutes even when standing still, so 15 minutes of nothing means
+  // the phone stopped reporting. (Older app versions only sent points while moving, so for them
+  // only gaps with real movement are shown.)
   for (let i = 1; i < duty.length; i++) {
     const p = duty[i - 1];
     const q = duty[i];
     const gap = new Date(q.recorded_at).getTime() - new Date(p.recorded_at).getTime();
     const moved = haversineM(p.lat, p.lng, q.lat, q.lng);
-    if (gap >= 15 * 60000 && moved >= 1000) {
+    if (gap >= 15 * 60000 && (moved >= 1000 || gap >= 30 * 60000)) {
       evs.push({
         at: new Date(p.recorded_at).getTime(),
         until: new Date(q.recorded_at).getTime(),
@@ -155,7 +158,11 @@ export default async function RepDay({ params, searchParams }: { params: Promise
         node: (
           <>
             <b className="text-warn">No GPS for {dur(gap)}</b>{" "}
-            <span className="text-muted">moved {km1(moved / 1000)} in a straight line meanwhile (phone off or no signal); counted as a straight line</span>
+            <span className="text-muted">
+              {moved >= 1000
+                ? `moved ${km1(moved / 1000)} in a straight line meanwhile (phone off, no signal or battery saver); counted as a straight line, so the road distance was likely more`
+                : "phone off, no signal, battery saver, or standing still on an older app version"}
+            </span>
           </>
         ),
       });
